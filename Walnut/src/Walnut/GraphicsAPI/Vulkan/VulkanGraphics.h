@@ -58,7 +58,7 @@ public:
 	static void QueueSubmit(VkSubmitInfo info);
 	static void ResizeVulkanWindow(int width, int height);
 	// Destroys the window's swapchain and surface, then sets the window up again with the surface that createSurface
-	// makes. Returns false, leaving the window without a surface and IsSurfaceLost() true, when createSurface fails,
+	// makes. Returns false, leaving IsSurfaceLost() true, when createSurface fails or the new surface is lost already,
 	// e.g. on Android while the app is in the background and has no native window.
 	static bool RecreateVulkanWindow(const std::function<bool(VkSurfaceKHR*)>& createSurface, int width, int height);
 	// The surface can no longer be presented to, e.g. on Android after its native window was destroyed. Frames are

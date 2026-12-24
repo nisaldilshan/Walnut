@@ -52,9 +52,7 @@ namespace Walnut
         GraphicsAPI::Vulkan::CreateDevice(extensions, GraphicsAPI::VulkanConfig{ enableValidation });
         // Create Window Surface
         if (!CreateVulkanWindowSurface(windowHandle, GraphicsAPI::Vulkan::GetSurface()))
-        {
-            return;
-        }
+            abort();
     }
 
     void VulkanRenderingBackend::CreateImGuiPipeline()

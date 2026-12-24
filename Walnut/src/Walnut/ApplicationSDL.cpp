@@ -16,7 +16,7 @@
 Walnut_API bool g_ApplicationRunning = true;
 
 static Walnut::Application* s_Instance = nullptr;
-
+static SDL_EventFilter s_LifecycleEventWatch = nullptr;
 
 namespace Walnut {
 
@@ -129,10 +129,31 @@ namespace Walnut {
 			// when not using ImGui, we need to create our main image pipeline here,
 			m_RenderingBackend->CreateMainImagePipeline();
 		}
+
+		// Mobile platforms. SDL does not queue these events, so SDL_PollEvent never returns them: it calls event watches
+		// while it handles the change, on this thread. On Android it then blocks in SDL_PollEvent until the app is back,
+		// with a new surface.
+		s_LifecycleEventWatch = [](void* userdata, SDL_Event* event)
+		{
+			auto* app = static_cast<Application*>(userdata);
+			if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_TERMINATING)
+			{
+				app->m_RenderingPaused = true;
+				app->m_RenderingBackend->WaitIdle();
+			}
+			else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+			{
+				app->m_RenderingPaused = false;
+				app->m_RenderingBackend->OnEnterForeground();
+			}
+			return true;
+		};
+		SDL_AddEventWatch(s_LifecycleEventWatch, this);
 	}
 
 	void Application::Shutdown()
 	{
+		SDL_RemoveEventWatch(s_LifecycleEventWatch, this);
 		LayerStackShutdown();
 		m_RenderingBackend->Shutdown();
 
@@ -180,28 +201,24 @@ namespace Walnut {
             }
 
 			if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
-				OnWindowResize(m_RenderingBackend->GetWindowHandle());
+				m_ResizePending = true;
 			}
 
 			if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
 				OnUIScaleChanged(); // e.g. the window moved to a monitor with a different scale
 			}
-
-			// Mobile platforms. On Android the window's surface is destroyed while the app is in the background, and
-			// SDL blocks in SDL_PollEvent until the app is back, with a new surface. When the OS terminates the app
-			// (on Android, its activity is destroyed), SDL discards the background events and sends this one.
-			if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_TERMINATING) {
-				m_RenderingPaused = true;
-			}
-			if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
-				m_RenderingPaused = false;
-				m_RenderingBackend->OnEnterForeground();
-			}
         }
 
 		// No frame while there may be no surface to render to
-		if (m_RenderingPaused)
+		if (m_RenderingPaused) {
+			SDL_Delay(10); // the sleep amount can be 0
 			return;
+		}
+
+		if (m_ResizePending) {
+			m_ResizePending = false;
+			OnWindowResize(m_RenderingBackend->GetWindowHandle());
+		}
 
 		LayerStackOnUpdate();
 

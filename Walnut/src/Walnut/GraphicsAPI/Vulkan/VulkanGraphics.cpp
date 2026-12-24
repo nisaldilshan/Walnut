@@ -50,6 +50,32 @@ static uint32_t s_CurrentFrameIndex = 0;
 
 static std::vector<std::vector<std::function<void()>>> s_ResourceFreeQueue;
 
+// Checks the result of a surface query. Returns true, and marks the surface lost, when the surface is gone.
+static bool IsSurfaceLostResult(VkResult err)
+{
+	if (err == VK_ERROR_SURFACE_LOST_KHR)
+	{
+		s_SurfaceLost = true;
+		return true;
+	}
+	Vulkan::check_vk_result(err);
+	return false;
+}
+
+// Starts over after a swapchain was created: it may have a different number of images than the last one. The device
+// is idle then, so the resources queued for freeing are no longer in use.
+static void ResetFrames()
+{
+	for (auto& queue : s_ResourceFreeQueue)
+		for (auto& func : queue)
+			func();
+	s_ResourceFreeQueue.clear();
+	s_ResourceFreeQueue.resize(g_MainWindowData.ImageCount);
+	s_CurrentFrameIndex = 0;
+	g_MainWindowData.FrameIndex = 0;
+	g_MainWindowData.SemaphoreIndex = 0;
+}
+
 template<typename T> // either std::vector or ImVector
 static bool IsExtensionAvailable(const T& properties, const char* extension)
 {
@@ -146,7 +172,8 @@ void Vulkan::CreateDevice(std::vector<const char*> extensions, const VulkanConfi
 	appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	appInfo.pApplicationName = "Walnut App";
 	appInfo.pEngineName = "Walnut";
-	appInfo.apiVersion = VK_API_VERSION_1_2;
+	// A Vulkan 1.0 loader (Android 8) fails to create an instance for a newer version. It has no vkEnumerateInstanceVersion.
+	appInfo.apiVersion = vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion") ? VK_API_VERSION_1_2 : VK_API_VERSION_1_0;
 
 	// Create Vulkan Instance
 	{
@@ -295,13 +322,18 @@ void Vulkan::SetupVulkanWindow(int width, int height)
 	g_MainWindowData.Surface = g_surface;
 
 	// Check for WSI support
-	VkBool32 res;
-	vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, g_MainWindowData.Surface, &res);
+	VkBool32 res = VK_FALSE;
+	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, g_MainWindowData.Surface, &res)))
+		return;
 	if (res != VK_TRUE)
 	{
 		fprintf(stderr, "Error no WSI support on physical device 0\n");
 		exit(-1);
 	}
+
+	VkSurfaceCapabilitiesKHR surfaceCapabilities;
+	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities)))
+		return;
 
 	// Select Surface Format
 	const VkFormat requestSurfaceImageFormat[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
@@ -317,8 +349,6 @@ void Vulkan::SetupVulkanWindow(int width, int height)
 	g_MainWindowData.PresentMode = ImGui_ImplVulkanH_SelectPresentMode(g_PhysicalDevice, g_MainWindowData.Surface, &present_modes[0], IM_ARRAYSIZE(present_modes));
 
 	// Frames can only be read back (ReadSwapChainImage) when the surface allows copying from its images.
-	VkSurfaceCapabilitiesKHR surfaceCapabilities;
-	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities);
 	g_SwapChainImageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (surfaceCapabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 
 	// Create SwapChain, RenderPass, Framebuffer, etc.
@@ -326,8 +356,8 @@ void Vulkan::SetupVulkanWindow(int width, int height)
 	ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device,
 										&g_MainWindowData, g_QueueFamily, g_Allocator,
 										width, height, g_MinImageCount, g_SwapChainImageUsage);
-    s_ResourceFreeQueue.resize(g_MainWindowData.ImageCount);
-	
+	ResetFrames();
+
 	// set clear color
 	ImVec4 clearColor = ImVec4(0.45f, 0.55f, 0.60f, 1.00f);
 	g_MainWindowData.ClearValue.color.float32[0] = clearColor.x * clearColor.w;
@@ -611,10 +641,13 @@ void Vulkan::QueueSubmit(VkSubmitInfo info)
 
 void Vulkan::ResizeVulkanWindow(int width, int height)
 {
+	VkSurfaceCapabilitiesKHR surfaceCapabilities;
+	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities)))
+		return;
     ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device,
 										&g_MainWindowData, g_QueueFamily, g_Allocator,
 										width, height, g_MinImageCount, g_SwapChainImageUsage);
-    g_MainWindowData.FrameIndex = 0;
+	ResetFrames();
 }
 
 bool Vulkan::RecreateVulkanWindow(const std::function<bool(VkSurfaceKHR*)>& createSurface, int width, int height)
@@ -623,13 +656,6 @@ bool Vulkan::RecreateVulkanWindow(const std::function<bool(VkSurfaceKHR*)>& crea
 	if (g_MainWindowData.Swapchain != VK_NULL_HANDLE || g_MainWindowData.Surface != VK_NULL_HANDLE)
 	{
 		GraphicsDeviceWaitIdle();
-		// Resources queued for freeing are no longer in use once the device is idle, and the queue is resized below
-		for (auto& queue : s_ResourceFreeQueue)
-		{
-			for (auto& func : queue)
-				func();
-			queue.clear();
-		}
 		// Also destroys the old surface, which the swapchain must not outlive
 		ImGui_ImplVulkanH_DestroyWindow(g_Instance, g_Device, &g_MainWindowData, g_Allocator);
 		g_surface = VK_NULL_HANDLE;
@@ -646,7 +672,7 @@ bool Vulkan::RecreateVulkanWindow(const std::function<bool(VkSurfaceKHR*)>& crea
 	g_SwapChainRebuild = false;
 	// The render pass is created again with the same format, so the pipelines made for the old one stay compatible
 	SetupVulkanWindow(width, height);
-	return true;
+	return !s_SurfaceLost;
 }
 
 bool Vulkan::IsSurfaceLost()
