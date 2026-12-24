@@ -191,9 +191,9 @@ class Walnut(ConanFile):
         # copy with a 3-part api_version and an absolute library_path, and expose it through VK_LAYER_PATH.
         if self.options.rendering_backend != "Vulkan":
             return
-        layers = self.dependencies.get("vulkan-validationlayers")
-        if layers is None:
+        if "vulkan-validationlayers" not in self.dependencies: # get() raises KeyError, e.g. on Android
             return
+        layers = self.dependencies["vulkan-validationlayers"]
         # The package puts its manifest in bin/ on Windows and res/vulkan/explicit_layer.d elsewhere
         manifest_subfolder = "bin" if self.settings.os == "Windows" else os.path.join("res", "vulkan", "explicit_layer.d")
         manifest_path = os.path.join(layers.package_folder, manifest_subfolder, "VkLayer_khronos_validation.json")
@@ -229,10 +229,13 @@ class Walnut(ConanFile):
 
         # Copy binaries
         dst_lib_path = os.path.join(self.package_folder, "lib")
+        excludes = []
+        if self.settings.os == 'Android':
+            # The example app is a shared library there (libmain.so), and CPack stages copies of the libraries for its APK
+            excludes = ["WalnutApp/*", "_CPack_Packages/*"]
         for ext in ["*.dylib", "*.dll", "*.so", "*.a", "*.lib", "*.pdb"]:
             # Depending on your CMake output, binaries usually land in build_folder
-            # Not the copies CPack stages for the APK on Android
-            copy(self, ext, src=self.build_folder, dst=dst_lib_path, keep_path=False, excludes="_CPack_Packages/*")
+            copy(self, ext, src=self.build_folder, dst=dst_lib_path, keep_path=False, excludes=excludes)
 
         self._package_validation_layer_manifest()
 
@@ -246,6 +249,13 @@ class Walnut(ConanFile):
         else:
             self.cpp_info.libs = ["walnut", "walnut-graphics-webgpu", "walnut-imgui-webgpu", "glfw3webgpu"]
             self.cpp_info.defines = ["RENDERER_BACKEND=3"]
+
+        if self.settings.os == 'Android':
+            # The static renderer libraries use the system's OpenGL ES or Vulkan loader
+            if self.options.rendering_backend == "OpenGL":
+                self.cpp_info.system_libs = ["GLESv3"]
+            elif self.options.rendering_backend == "Vulkan":
+                self.cpp_info.system_libs = ["vulkan"]
 
         manifest_dir = self._validation_layer_manifest_dir()
         if os.path.isdir(manifest_dir):

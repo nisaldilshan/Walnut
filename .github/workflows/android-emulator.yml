@@ -24,12 +24,26 @@ jobs:
   emulator:
     name: Emulator ${{ matrix.renderer }}
     runs-on: ubuntu-latest
+    # An emulator that does not boot would otherwise hold the runner for hours
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        renderer: ${{ fromJSON(inputs.renderer == 'both' && '["OpenGL","Vulkan"]' || format('["{0}"]', inputs.renderer)) }}
+        # Only these fixed lists, never the input itself: the renderer ends up in the shell commands below
+        renderer: ${{ fromJSON(inputs.renderer == 'OpenGL' && '["OpenGL"]' || inputs.renderer == 'Vulkan' && '["Vulkan"]' || '["OpenGL","Vulkan"]') }}
 
     steps:
+      - name: Check the API level
+        # Free text that the emulator action puts in shell commands. Passed through the environment, so that this
+        # step does not run it either.
+        env:
+          API_LEVEL: ${{ inputs.api-level }}
+        run: |
+          if ! [[ "$API_LEVEL" =~ ^[1-9][0-9]$ ]] || (( API_LEVEL < 26 )); then
+            echo "::error::api-level has to be a number from 26 to 99"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -85,3 +99,6 @@ jobs:
         with:
           name: emulator-${{ matrix.renderer }}
           path: emulator-${{ matrix.renderer }}/
+
+      - name: Remove Conan build folders before caching
+        run: conan cache clean "*"

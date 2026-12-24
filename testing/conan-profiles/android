@@ -3,7 +3,6 @@
 #   conan export recipes/android-sdk
 #   conan build . --build=missing -pr:h testing/conan-profiles/android -pr:b default -o "&:rendering_backend=OpenGL" -c:b user.android-sdk:accept_license=True
 # The settings are for a 64-bit ARM device. Add -s arch=x86_64 for an emulator on an x86-64 machine.
-include(default)
 [settings]
 os=Android
 # Vulkan needs API level 24 (Android 7.0) or newer
@@ -15,6 +14,7 @@ compiler.version=19
 # Walnut and the app are separate shared libraries, which have to share one C++ runtime
 compiler.libcxx=c++_shared
 compiler.cppstd=17
+build_type=Release
 [options]
 # SDL's Java activity loads SDL as libSDL3.so
 sdl/*:shared=True

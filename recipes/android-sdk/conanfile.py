@@ -39,21 +39,21 @@ class AndroidSdk(ConanFile):
     _platform = "35"
     _platform_tools_version = "37.0.1"
 
-    # Archive file names and SHA-1 checksums from Google's repository index,
-    # https://dl.google.com/android/repository/repository2-3.xml (packages build-tools;35.0.0, platforms;android-35
-    # and platform-tools 37.0.1).
+    # Archive file names from Google's repository index, https://dl.google.com/android/repository/repository2-3.xml
+    # (packages build-tools;35.0.0, platforms;android-35 and platform-tools 37.0.1), and their SHA-256 checksums. The
+    # index only has SHA-1 checksums: check a new archive against those, then pin its SHA-256 here.
     _url = "https://dl.google.com/android/repository/"
     _build_tools = {
-        "Linux": ("build-tools_r35_linux.zip", "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc"),
-        "Macos": ("build-tools_r35_macosx.zip", "93ab8ce91230e067b5add4bfa79919c52b27f072"),
-        "Windows": ("build-tools_r35_windows.zip", "af059bb67cf7786f45ee0db85e2d24985df1b4b6"),
+        "Linux": ("build-tools_r35_linux.zip", "bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88"),
+        "Macos": ("build-tools_r35_macosx.zip", "530cdbd1ec315e1477624d7ed2f0f2962108d69f36eddba5894cef9ea2cedb48"),
+        "Windows": ("build-tools_r35_windows.zip", "5753c679a1b90bcf6fbc9945a2ce39dfb9e74f1df0831a1e1866ae5b594326f0"),
     }
     _platform_tools = {
-        "Linux": ("platform-tools_r37.0.1-linux.zip", "477254aa5f903c15cf51001717bdf347fb6b53e0"),
-        "Macos": ("platform-tools_r37.0.1-darwin.zip", "6ae73f4de6452dc57e62ec02b68eed92a4c21661"),
-        "Windows": ("platform-tools_r37.0.1-win.zip", "e03e78b1d80b396f1c3358e31251cb31740e1110"),
+        "Linux": ("platform-tools_r37.0.1-linux.zip", "d230f13842f60f782a8645f9c813f8f845bf36089ea7289f28c48f17979313f1"),
+        "Macos": ("platform-tools_r37.0.1-darwin.zip", "ee39ad5967e95c2a07f04dbcbde96b1a0c916ba376096db5d2f498b7727a5d1d"),
+        "Windows": ("platform-tools_r37.0.1-win.zip", "45f4d63113e895ebde0c90f194099a4676b6ac653bd28d54314a9e022bbc1a99"),
     }
-    _platform_archive = ("platform-35_r02.zip", "0bb560a90a7a2cbd0dd8348224d518b638fe7949")
+    _platform_archive = ("platform-35_r02.zip", "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0")
 
     @property
     def _build_tools_folder(self):
@@ -78,9 +78,9 @@ class AndroidSdk(ConanFile):
                 "-c:b user.android-sdk:accept_license=True")
 
     def _download(self, archive, folder):
-        filename, sha1 = archive
+        filename, sha256 = archive
         # Each archive has one top-level folder (e.g. android-15/ for build tools 35), which sdkmanager renames.
-        get(self, self._url + filename, sha1=sha1, destination=os.path.join(self.build_folder, folder),
+        get(self, self._url + filename, sha256=sha256, destination=os.path.join(self.build_folder, folder),
             strip_root=True, keep_permissions=True)
 
     def build(self):

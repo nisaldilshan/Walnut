@@ -88,14 +88,17 @@ if(ANDROID)
         "https://github.com/libsdl-org/SDL/releases/download/release-${WALNUT_SDL_JAVA_VERSION}/SDL3-${WALNUT_SDL_JAVA_VERSION}.tar.gz"
         "${sdl_archive}"
         EXPECTED_HASH SHA256=${WALNUT_SDL_JAVA_SHA256}
+        TLS_VERIFY ON
         STATUS sdl_download_status)
     list(GET sdl_download_status 0 sdl_download_error)
     if(NOT sdl_download_error EQUAL 0)
         message(FATAL_ERROR "Could not download SDL's source release for its Java sources: ${sdl_download_status}")
     endif()
     set(sdl_java_path "SDL3-${WALNUT_SDL_JAVA_VERSION}/android-project/app/src/main/java")
-    file(ARCHIVE_EXTRACT INPUT "${sdl_archive}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/sdl-java" PATTERNS "${sdl_java_path}")
     set(sdl_java_dir "${CMAKE_CURRENT_BINARY_DIR}/sdl-java/${sdl_java_path}")
+    if(NOT EXISTS "${sdl_java_dir}/org/libsdl/app/SDLActivity.java") # not again on every configure
+        file(ARCHIVE_EXTRACT INPUT "${sdl_archive}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/sdl-java" PATTERNS "${sdl_java_path}")
+    endif()
     if(NOT EXISTS "${sdl_java_dir}/org/libsdl/app/SDLActivity.java")
         message(FATAL_ERROR "SDL's source release has no ${sdl_java_path}/org/libsdl/app/SDLActivity.java")
     endif()
@@ -111,25 +114,26 @@ if(ANDROID)
     endif()
     configure_file(Android/AndroidManifest.xml.in "${CMAKE_CURRENT_BINARY_DIR}/AndroidManifest.xml" @ONLY)
 
-    # The contents of the APK, in a component of their own. The generator packages libc++_shared.so itself.
+    # The contents of the APK, in a component of their own that a plain `cmake --install` leaves out. The generator
+    # packages libc++_shared.so itself.
     set(CPACK_APK_ABI "${CMAKE_ANDROID_ARCH_ABI}")
     if(NOT CPACK_APK_ABI)
         set(CPACK_APK_ABI "${ANDROID_ABI}") # set by the NDK's toolchain file
     endif()
     set(apk_library_dir "lib/${CPACK_APK_ABI}")
-    install(TARGETS App LIBRARY DESTINATION ${apk_library_dir} COMPONENT apk)
+    install(TARGETS App LIBRARY DESTINATION ${apk_library_dir} COMPONENT apk EXCLUDE_FROM_ALL)
     get_target_property(walnut_type walnut TYPE)
     if(walnut_type STREQUAL "SHARED_LIBRARY")
-        install(TARGETS walnut LIBRARY DESTINATION ${apk_library_dir} COMPONENT apk)
+        install(TARGETS walnut LIBRARY DESTINATION ${apk_library_dir} COMPONENT apk EXCLUDE_FROM_ALL)
     endif()
     # Shared libraries of the dependencies, set by conanfile.py
     set(WALNUT_APK_SHARED_LIBRARIES "" CACHE STRING "Shared libraries of the dependencies to package in the APK, such as libSDL3.so")
     if(WALNUT_APK_SHARED_LIBRARIES)
-        install(FILES ${WALNUT_APK_SHARED_LIBRARIES} DESTINATION ${apk_library_dir} COMPONENT apk)
+        install(FILES ${WALNUT_APK_SHARED_LIBRARIES} DESTINATION ${apk_library_dir} COMPONENT apk EXCLUDE_FROM_ALL)
     else()
         message(WARNING "WALNUT_APK_SHARED_LIBRARIES is empty, so the APK will not have libSDL3.so")
     endif()
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/AndroidManifest.xml" DESTINATION . COMPONENT apk)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/AndroidManifest.xml" DESTINATION . COMPONENT apk EXCLUDE_FROM_ALL)
 
     set(CPACK_GENERATOR APK)
     set(CPACK_PACKAGE_NAME WalnutApp)
