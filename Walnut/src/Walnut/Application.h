@@ -2,7 +2,9 @@
 
 #include "Layer.h"
 
+#include <atomic>
 #include <string>
+#include <thread>
 #include <vector>
 #include <memory>
 #include <utility>
@@ -19,6 +21,20 @@ namespace Walnut {
 
 	class RenderingBackend;
 
+	// When the main loop draws frames.
+	enum class RedrawMode
+	{
+		// A frame on every pass of the main loop, with SetSleepAmount() between frames.
+		Continuous,
+		// A frame only when something may have changed, and otherwise wait without using the CPU or GPU. A frame is
+		// drawn after window and input events, after RequestRedraw(), and while an ImGui widget is hovered or in use
+		// (for tooltips, drags and the text cursor). A few frames follow each event so ImGui can settle its layout.
+		// Layers only get OnUpdate and OnUIRender on drawn frames: a layer that animates, renders progressively or
+		// polls Input calls RequestRedraw() from every OnUpdate while it needs frames.
+		// In the browser, frames are skipped instead, and without ImGui only RequestRedraw() and resizes draw frames.
+		OnDemand,
+	};
+
 	struct ApplicationSpecification
 	{
 		std::string Name = "Walnut App";
@@ -28,6 +44,7 @@ namespace Walnut {
 		// Vulkan: turns on VK_LAYER_KHRONOS_validation + VK_EXT_debug_utils when the layer is
 		// installed; a no-op otherwise. Ignored by the OpenGL and WebGPU backends.
 		bool EnableGraphicsValidation = false;
+		RedrawMode Redraw = RedrawMode::Continuous;
 	};
 
 	// Receives a frame read back from the main window: width * height RGBA8 pixels with the top row first,
@@ -73,6 +90,10 @@ namespace Walnut {
 		void PopLayer(const std::shared_ptr<Layer>& layer);
 
 		void Close();
+		// Asks for another frame with RedrawMode::OnDemand; Continuous draws every frame anyway. Requests made before
+		// a frame is drawn are merged into that frame. Can be called from any thread while the application exists,
+		// e.g. when a background job has finished, and wakes up the main loop.
+		void RequestRedraw();
 		float GetTime();
 		WalnutWindowHandleType* GetWindowHandle() const;
 
@@ -106,6 +127,19 @@ namespace Walnut {
 		void LayerStackShutdown();
 		void CaptureFrameIfRequested();
 
+		// RedrawMode::OnDemand. Whether a frame is due now; if so, it counts as drawn. Main thread only.
+		bool TakeDueFrame(std::chrono::steady_clock::time_point now);
+		// Schedules the frames that follow an event or a resize.
+		void ScheduleFramesAfterEvent();
+		// After a frame: when ImGui needs a frame without any event, e.g. to show a tooltip after a delay.
+		void ScheduleTimedFrame(std::chrono::steady_clock::time_point now);
+		// Blocks until a frame is due. Native main loops only.
+		void WaitForDueFrame();
+		// Implemented per windowing library. Waits for events, or until the timeout if it is not negative.
+		void WaitForEvents(double timeoutSeconds);
+		// Implemented per windowing library. Wakes up WaitForEvents(); can be called from any thread.
+		void WakeEventLoop();
+
 		ApplicationSpecification m_Specification;
 		std::unique_ptr<RenderingBackend> m_RenderingBackend;
 		bool m_Running = false;
@@ -116,6 +150,12 @@ namespace Walnut {
 		uint32_t m_FramebufferWidth = 0;
 		uint32_t m_FramebufferHeight = 0;
 		float m_UIScale = 1.0f;
+
+		// RedrawMode::OnDemand state
+		std::atomic<bool> m_RedrawRequested{ false };
+		std::thread::id m_MainThreadId = std::this_thread::get_id(); // the thread that creates the application
+		int m_FramesToDraw = 0;
+		std::chrono::steady_clock::time_point m_TimedFrame = std::chrono::steady_clock::time_point::max();
 
 		// A queued pop, or push of Target. PopTop has no target and removes the topmost attached layer.
 		struct LayerChange

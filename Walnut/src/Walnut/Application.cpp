@@ -21,6 +21,13 @@ namespace Walnut {
 // Font size at 100% desktop scaling. The UI scale is applied on top through style.FontScaleDpi.
 static constexpr float k_BaseFontSize = 16.0f;
 
+// RedrawMode::OnDemand: frames drawn after an event. ImGui can take more than one frame to settle, e.g. a window
+// sized from its contents, or a press and release that arrive together and are processed one frame apart.
+static constexpr int k_FramesAfterEvent = 3;
+// RedrawMode::OnDemand: how often frames are drawn without events while an ImGui widget is hovered or in use, so
+// tooltips appear after their delay and the text cursor blinks.
+static constexpr std::chrono::milliseconds k_ImGuiInteractionFrameInterval(250);
+
 	
 void Application::PushLayer(const std::shared_ptr<Layer>& layer)
 {
@@ -240,6 +247,69 @@ void Application::CaptureFrameIfRequested()
 void Application::Close()
 {
 	m_Running = false;
+}
+
+void Application::RequestRedraw()
+{
+	m_RedrawRequested.store(true);
+	// The main thread checks for requests before it waits, so only other threads have to wake it up. A request
+	// made just before the main thread waits is not lost: the wake-up event is already queued then.
+	if (std::this_thread::get_id() != m_MainThreadId)
+		WakeEventLoop();
+}
+
+bool Application::TakeDueFrame(std::chrono::steady_clock::time_point now)
+{
+	if (m_RedrawRequested.exchange(false))
+		m_FramesToDraw = std::max(m_FramesToDraw, 1);
+
+	// Input that ImGui has not processed yet. Also how input is noticed in the browser, where it arrives through
+	// callbacks between animation frames instead of waking up a wait.
+	if (m_Specification.UseImGui && ImGui::GetCurrentContext() && !ImGui::GetCurrentContext()->InputEventsQueue.empty())
+		m_FramesToDraw = std::max(m_FramesToDraw, 1);
+
+	if (now >= m_TimedFrame)
+	{
+		m_TimedFrame = std::chrono::steady_clock::time_point::max();
+		m_FramesToDraw = std::max(m_FramesToDraw, 1);
+	}
+
+	if (m_FramesToDraw == 0)
+		return false;
+	--m_FramesToDraw;
+	return true;
+}
+
+void Application::ScheduleFramesAfterEvent()
+{
+	m_FramesToDraw = std::max(m_FramesToDraw, k_FramesAfterEvent);
+}
+
+void Application::ScheduleTimedFrame(std::chrono::steady_clock::time_point now)
+{
+	// Read between frames: these report the state of the frame just drawn
+	const bool imguiInteraction = m_Specification.UseImGui && ImGui::GetCurrentContext()
+		&& (ImGui::IsAnyItemActive() || ImGui::IsAnyItemHovered());
+	m_TimedFrame = imguiInteraction ? now + k_ImGuiInteractionFrameInterval : std::chrono::steady_clock::time_point::max();
+}
+
+void Application::WaitForDueFrame()
+{
+	const auto now = std::chrono::steady_clock::now();
+	if (TakeDueFrame(now))
+		return;
+
+	double timeoutSeconds = -1.0; // until an event
+	if (m_TimedFrame != std::chrono::steady_clock::time_point::max())
+		timeoutSeconds = std::chrono::duration<double>(m_TimedFrame - now).count();
+	WaitForEvents(timeoutSeconds);
+
+	// Woken up by an event, by RequestRedraw() from another thread or by the timeout: draw either way
+	ScheduleFramesAfterEvent();
+	TakeDueFrame(std::chrono::steady_clock::now());
+
+	// The time spent waiting is not part of the next time step
+	m_LastFrameTimePoint = std::chrono::steady_clock::now();
 }
 
 WalnutWindowHandleType* Application::GetWindowHandle() const

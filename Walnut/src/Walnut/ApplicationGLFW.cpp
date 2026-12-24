@@ -32,11 +32,6 @@ static void glfw_error_callback(int error, const char* description)
 	fprintf(stderr, "Glfw Error %d: %s\n", error, description);
 }
 
-void EmscriptenMainLoop(void* arg)
-{
-  static_cast<Walnut::Application*>(arg)->MainLoop();
-}
-
 namespace Walnut {
 
 	Application::Application(const ApplicationSpecification& specification)
@@ -67,6 +62,7 @@ namespace Walnut {
 		glfwGetFramebufferSize(win, &w, &h);
 		m_FramebufferWidth = w > 0 ? static_cast<uint32_t>(w) : 0;
 		m_FramebufferHeight = h > 0 ? static_cast<uint32_t>(h) : 0;
+		ScheduleFramesAfterEvent(); // in the browser, resizes do not reach ImGui's input queue
 		if (w <= 0 || h <= 0) {
 			return; // minimised: a zero-extent swapchain or image is invalid, keep the old ones until restored
 		}
@@ -273,16 +269,55 @@ namespace Walnut {
 		m_Running = true;
 
 #ifdef __EMSCRIPTEN__
-    	emscripten_set_main_loop_arg(&EmscriptenMainLoop, this, 0, true);
+		// Called on every animation frame. The browser cannot block, so frames that are not due are skipped instead.
+		emscripten_set_main_loop_arg([](void* arg) {
+			auto* app = static_cast<Application*>(arg);
+			if (app->m_Specification.Redraw == RedrawMode::OnDemand)
+			{
+				const auto now = std::chrono::steady_clock::now();
+				if (!app->TakeDueFrame(now))
+				{
+					app->m_LastFrameTimePoint = now; // skipped frames are not part of the next time step
+					return;
+				}
+				app->MainLoop();
+				app->ScheduleTimedFrame(std::chrono::steady_clock::now());
+			}
+			else
+			{
+				app->MainLoop();
+			}
+		}, this, 0, true);
 #else
 		// Main loop
 		while (m_Running)
 		{
+			if (m_Specification.Redraw == RedrawMode::OnDemand)
+				WaitForDueFrame();
 			MainLoop();
+			if (m_Specification.Redraw == RedrawMode::OnDemand)
+				ScheduleTimedFrame(std::chrono::steady_clock::now());
 			std::this_thread::sleep_for(m_SleepAmount);
 		}
 #endif
 
+	}
+
+	void Application::WaitForEvents(double timeoutSeconds)
+	{
+#ifndef __EMSCRIPTEN__ // the browser's main loop does not wait, see Run()
+		if (timeoutSeconds < 0.0)
+			glfwWaitEvents();
+		else if (timeoutSeconds > 0.0)
+			glfwWaitEventsTimeout(timeoutSeconds);
+#endif
+	}
+
+	void Application::WakeEventLoop()
+	{
+#ifndef __EMSCRIPTEN__ // the browser's main loop checks for requests on every animation frame
+		glfwPostEmptyEvent();
+#endif
 	}
 
 	float Application::GetTime()

@@ -4,6 +4,9 @@
 // Adapted from Dear ImGui Vulkan example
 //
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <iostream>
 #include <thread>
 #include <imgui.h>
@@ -16,6 +19,8 @@
 Walnut_API bool g_ApplicationRunning = true;
 
 static Walnut::Application* s_Instance = nullptr;
+// Event pushed by Application::WakeEventLoop(), registered in Init(). 0 until then.
+static std::atomic<Uint32> s_WakeEventType{ 0 };
 
 
 namespace Walnut {
@@ -48,6 +53,7 @@ namespace Walnut {
 		SDL_GetWindowSizeInPixels(win, &w, &h);
 		m_FramebufferWidth = w > 0 ? static_cast<uint32_t>(w) : 0;
 		m_FramebufferHeight = h > 0 ? static_cast<uint32_t>(h) : 0;
+		ScheduleFramesAfterEvent();
 		if (w <= 0 || h <= 0) {
 			return; // minimised: a zero-extent swapchain or image is invalid, keep the old ones until restored
 		}
@@ -65,6 +71,7 @@ namespace Walnut {
 			assert(false);
 			return;
 		}
+		s_WakeEventType = SDL_RegisterEvents(1);
 
 		uint32_t sdlWindowType;
 		if (RenderingBackend::GetBackend() == RenderingBackend::BACKEND::OpenGL)
@@ -252,9 +259,32 @@ namespace Walnut {
 		// Main loop
 		while (m_Running)
 		{
+			if (m_Specification.Redraw == RedrawMode::OnDemand)
+				WaitForDueFrame();
 			MainLoop();
+			if (m_Specification.Redraw == RedrawMode::OnDemand)
+				ScheduleTimedFrame(std::chrono::steady_clock::now());
 			std::this_thread::sleep_for(m_SleepAmount);
 		}
+	}
+
+	void Application::WaitForEvents(double timeoutSeconds)
+	{
+		// A null event leaves the event in the queue for MainLoop()
+		if (timeoutSeconds < 0.0)
+			SDL_WaitEvent(nullptr);
+		else if (timeoutSeconds > 0.0)
+			SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(std::min(std::ceil(timeoutSeconds * 1000.0), 2147483647.0)));
+	}
+
+	void Application::WakeEventLoop()
+	{
+		const Uint32 type = s_WakeEventType.load();
+		if (type == 0)
+			return;
+		SDL_Event event{};
+		event.type = type;
+		SDL_PushEvent(&event);
 	}
 
 	float Application::GetTime()
