@@ -77,8 +77,8 @@ if(ANDROID)
     # It has to come from the same SDL version as libSDL3.so.
     set(WALNUT_SDL_JAVA_VERSION 3.4.0)
     set(WALNUT_SDL_JAVA_SHA256 082cbf5f429e0d80820f68dc2b507a94d4cc1b4e70817b119bbb8ec6a69584b8)
-    if(DEFINED SDL3_VERSION AND NOT SDL3_VERSION VERSION_EQUAL WALNUT_SDL_JAVA_VERSION)
-        message(FATAL_ERROR "The app is built with SDL ${SDL3_VERSION}, but the APK gets the Java sources of SDL "
+    if(NOT "${SDL3_VERSION}" VERSION_EQUAL WALNUT_SDL_JAVA_VERSION)
+        message(FATAL_ERROR "The app is built with SDL '${SDL3_VERSION}', but the APK gets the Java sources of SDL "
                             "${WALNUT_SDL_JAVA_VERSION}. Update WALNUT_SDL_JAVA_VERSION and WALNUT_SDL_JAVA_SHA256 in "
                             "${CMAKE_CURRENT_LIST_FILE}.")
     endif()
