@@ -10,10 +10,10 @@
 
 namespace Walnut
 {
-    bool CreateVulkanWindowSurface(WalnutWindowHandleType* windowHandle, VkSurfaceKHR* surface)
+    bool VulkanRenderingBackend::CreateWindowSurface(VkSurfaceKHR* surface)
     {
         // Fails on Android while the app is in the background, as the activity has no native window then
-        if (!SDL_Vulkan_CreateSurface(windowHandle, GraphicsAPI::Vulkan::GetInstance(),
+        if (!SDL_Vulkan_CreateSurface(m_windowHandle, GraphicsAPI::Vulkan::GetInstance(),
                                       GraphicsAPI::Vulkan::GetAllocator(), surface))
         {
             std::cerr << "SDL: Failed to create Vulkan surface: " << SDL_GetError() << "\n";
@@ -51,7 +51,7 @@ namespace Walnut
         // Setup Vulkan
         GraphicsAPI::Vulkan::CreateDevice(extensions, GraphicsAPI::VulkanConfig{ enableValidation });
         // Create Window Surface
-        if (!CreateVulkanWindowSurface(windowHandle, GraphicsAPI::Vulkan::GetSurface()))
+        if (!CreateWindowSurface(GraphicsAPI::Vulkan::GetSurface()))
             abort();
     }
 
@@ -83,6 +83,8 @@ namespace Walnut
         init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
         ImGui_ImplVulkan_Init(&init_info);
         ImGui_ImplVulkan_SetMinImageCount(GraphicsAPI::Vulkan::GetMinImageCount());
+        m_imguiInitialized = true;
+        m_pipelineSurfaceFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
     }
 
     void VulkanRenderingBackend::StartImGuiFrame()
@@ -93,6 +95,8 @@ namespace Walnut
 
     void VulkanRenderingBackend::DestroyImGuiPipeline()
     {
+        m_imguiInitialized = false;
+        m_pipelineSurfaceFormat = VK_FORMAT_UNDEFINED;
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplSDL3_Shutdown();
     }

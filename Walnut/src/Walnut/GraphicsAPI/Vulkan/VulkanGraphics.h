@@ -88,6 +88,7 @@ public:
 	static VkFormat GetDepthFormat();
 	static VkCommandBuffer GetCurrentCommmandBuffer();
 	static VkRenderPass GetRenderPass();
+	static VkFormat GetSurfaceFormat();
 	static uint32_t GetWidth();
 	static uint32_t GetHeight();
 };

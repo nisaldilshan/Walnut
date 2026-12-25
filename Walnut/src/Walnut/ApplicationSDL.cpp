@@ -144,6 +144,7 @@ namespace Walnut {
 			else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
 			{
 				app->m_RenderingPaused = false;
+				app->m_LastFrameTimePoint = std::chrono::steady_clock::now();
 				app->m_RenderingBackend->OnEnterForeground();
 			}
 			return true;
@@ -154,6 +155,7 @@ namespace Walnut {
 	void Application::Shutdown()
 	{
 		SDL_RemoveEventWatch(s_LifecycleEventWatch, this);
+		s_LifecycleEventWatch = nullptr;
 		LayerStackShutdown();
 		m_RenderingBackend->Shutdown();
 

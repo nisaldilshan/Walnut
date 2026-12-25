@@ -12,11 +12,7 @@
 #include <type_traits>
 
 namespace Walnut
-{ 
-    // Creates the window's Vulkan surface with the windowing library. Defined in SdlVulkanRenderingBackend.cpp and
-    // GlfwVulkanRenderingBackend.cpp.
-    bool CreateVulkanWindowSurface(WalnutWindowHandleType* windowHandle, VkSurfaceKHR* surface);
-
+{
     VulkanRenderingBackend::VulkanRenderingBackend()
     {}
 
@@ -28,6 +24,8 @@ namespace Walnut
         if (GraphicsAPI::Vulkan::IsSurfaceLost())
             return; // ResizeWindow sets the window up with a new surface
         GraphicsAPI::Vulkan::SetupVulkanWindow(width, height);
+        if (!GraphicsAPI::Vulkan::IsSurfaceLost())
+            UpdatePipelinesForRenderPass(false);
     }
 
     bool VulkanRenderingBackend::NeedToResizeWindow()
@@ -40,9 +38,12 @@ namespace Walnut
         if (GraphicsAPI::Vulkan::IsSurfaceLost())
         {
             // Tried again on the next frame if the window has no surface to create yet
-            GraphicsAPI::Vulkan::RecreateVulkanWindow(
-                [this](VkSurfaceKHR* surface) { return CreateVulkanWindowSurface(m_windowHandle, surface); },
-                width, height);
+            if (GraphicsAPI::Vulkan::RecreateVulkanWindow(
+                    [this](VkSurfaceKHR* surface) { return CreateWindowSurface(surface); },
+                    width, height))
+            {
+                UpdatePipelinesForRenderPass(true);
+            }
             return;
         }
         GraphicsAPI::Vulkan::ResizeVulkanWindow(width, height);
@@ -115,6 +116,11 @@ namespace Walnut
         GraphicsAPI::Vulkan::FrameEnd();
     }
 
+    bool VulkanRenderingBackend::IsFrameActive() const
+    {
+        return GraphicsAPI::Vulkan::IsFrameActive();
+    }
+
     bool VulkanRenderingBackend::ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height)
     {
         return GraphicsAPI::Vulkan::ReadSwapChainImage(pixels, width, height);
@@ -164,11 +170,43 @@ namespace Walnut
         GraphicsAPI::VertexInputLayout vertexInputLayout; // vertexInputLayout disabled
         m_imageRenderPipeline = std::make_unique<GraphicsAPI::VulkanImageRenderPipeline>(
             GraphicsAPI::Vulkan::GetRenderPass(), layouts, vertexInputLayout);
+        m_pipelineSurfaceFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
+    }
+
+    void VulkanRenderingBackend::UpdatePipelinesForRenderPass(bool forceUpdate)
+    {
+        const VkFormat currentFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
+        if (!forceUpdate && (m_pipelineSurfaceFormat == VK_FORMAT_UNDEFINED || currentFormat == m_pipelineSurfaceFormat))
+            return;
+
+        const VkRenderPass renderPass = GraphicsAPI::Vulkan::GetRenderPass();
+        if (renderPass == VK_NULL_HANDLE)
+            return;
+
+        if (m_imguiInitialized)
+        {
+            ImGui_ImplVulkan_PipelineInfo pipelineInfo = {};
+            pipelineInfo.RenderPass = renderPass;
+            pipelineInfo.Subpass = 0;
+            pipelineInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+            ImGui_ImplVulkan_CreateMainPipeline(&pipelineInfo);
+        }
+
+        if (m_imageRenderPipeline && (forceUpdate || currentFormat != m_pipelineSurfaceFormat))
+        {
+            std::vector<VkDescriptorSetLayout> layouts{m_mainImageDescriptorSetLayout};
+            GraphicsAPI::VertexInputLayout vertexInputLayout;
+            m_imageRenderPipeline = std::make_unique<GraphicsAPI::VulkanImageRenderPipeline>(
+                renderPass, layouts, vertexInputLayout);
+        }
+
+        m_pipelineSurfaceFormat = currentFormat;
     }
 
     void VulkanRenderingBackend::DestroyMainImagePipeline()
     {
         m_imageRenderPipeline.reset();
+        m_pipelineSurfaceFormat = VK_FORMAT_UNDEFINED;
         if (m_mainImageDescriptorSetLayout != VK_NULL_HANDLE)
         {
             vkDestroyDescriptorSetLayout(

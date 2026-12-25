@@ -38,6 +38,9 @@ namespace Walnut {
 		virtual void FrameRender(uint64_t imageHandle) = 0;
 		virtual void FrameRenderImGui(void* draw_data) = 0;
 		virtual void FrameEnd() = 0;
+		// Whether FrameBegin started a frame that can be recorded, read back, and presented. False when the backend
+		// skipped the frame, e.g. while a Vulkan swapchain is out of date or its surface is lost.
+		virtual bool IsFrameActive() const { return true; }
 		// Reads back the frame rendered to the main window, between FrameEnd and FramePresent, as RGBA8 pixels
 		// with the top row first. Returns false if the backend cannot read frames back.
 		virtual bool ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height) { return false; }
