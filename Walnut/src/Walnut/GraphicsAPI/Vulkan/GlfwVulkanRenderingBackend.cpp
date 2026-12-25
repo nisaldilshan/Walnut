@@ -12,6 +12,18 @@
 
 namespace Walnut
 {
+    bool VulkanRenderingBackend::CreateWindowSurface(VkSurfaceKHR* surface)
+    {
+        const VkResult err = glfwCreateWindowSurface(GraphicsAPI::Vulkan::GetInstance(), m_windowHandle,
+                                                     GraphicsAPI::Vulkan::GetAllocator(), surface);
+        if (err != VK_SUCCESS)
+        {
+            std::cerr << "GLFW: Failed to create Vulkan surface: VkResult = " << err << "\n";
+            return false;
+        }
+        return true;
+    }
+
     void VulkanRenderingBackend::Init(WalnutWindowHandleType* windowHandle, bool enableValidation)
     {
         if (!glfwVulkanSupported())
@@ -40,11 +52,8 @@ namespace Walnut
         // Setup Vulkan
         GraphicsAPI::Vulkan::CreateDevice(extensions, GraphicsAPI::VulkanConfig{ enableValidation });
         // Create Window Surface
-        VkResult err = glfwCreateWindowSurface(GraphicsAPI::Vulkan::GetInstance(), 
-                                                windowHandle, 
-                                                GraphicsAPI::Vulkan::GetAllocator(), 
-                                                GraphicsAPI::Vulkan::GetSurface());
-        GraphicsAPI::Vulkan::check_vk_result(err);
+        if (!CreateWindowSurface(GraphicsAPI::Vulkan::GetSurface()))
+            abort();
     }
 
     void VulkanRenderingBackend::CreateImGuiPipeline()
@@ -75,6 +84,8 @@ namespace Walnut
         init_info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
         ImGui_ImplVulkan_Init(&init_info);
         ImGui_ImplVulkan_SetMinImageCount(GraphicsAPI::Vulkan::GetMinImageCount());
+        m_imguiInitialized = true;
+        m_pipelineSurfaceFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
     }
 
     void VulkanRenderingBackend::StartImGuiFrame()
@@ -85,6 +96,8 @@ namespace Walnut
 
     void VulkanRenderingBackend::DestroyImGuiPipeline()
     {
+        m_imguiInitialized = false;
+        m_pipelineSurfaceFormat = VK_FORMAT_UNDEFINED;
         ImGui_ImplVulkan_Shutdown();
         ImGui_ImplGlfw_Shutdown();
     }
