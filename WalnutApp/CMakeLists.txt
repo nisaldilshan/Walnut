@@ -29,6 +29,12 @@ if(IOS)
     else()
         set(WALNUT_IOS_RENDERER_CAPABILITY metal) # MoltenVK and Dawn run on Metal
     endif()
+    # Do not require arm64 for simulator builds so x86_64 Intel Mac simulators work too
+    if(WALNUT_IOS_PLATFORM STREQUAL "iPhoneOS")
+        set(WALNUT_IOS_REQUIRED_DEVICE_CAPABILITIES "\t\t<string>arm64</string>\n\t\t<string>${WALNUT_IOS_RENDERER_CAPABILITY}</string>")
+    else()
+        set(WALNUT_IOS_REQUIRED_DEVICE_CAPABILITIES "\t\t<string>${WALNUT_IOS_RENDERER_CAPABILITY}</string>")
+    endif()
     configure_file(iOS/Info.plist.in "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" @ONLY)
     set_target_properties(App PROPERTIES
         MACOSX_BUNDLE TRUE

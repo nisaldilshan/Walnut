@@ -1,7 +1,10 @@
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include <Walnut/Application.h>
 #if defined(__ANDROID__)
 // SDL's Java activity calls SDL_main, defined at the end of this file
-#elif defined(__iOS__)
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
 // Defines main(), which starts UIKit and calls SDL_main, defined at the end of this file
 #include <SDL3/SDL_main.h>
 #else
@@ -171,7 +174,7 @@ Walnut::Application* Walnut::CreateApplication(int argc, char** argv)
 }
 
 
-#if defined(__ANDROID__) || defined(__iOS__)
+#if defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
 extern "C" int SDL_main(int argc, char *argv[])
 {
     //Walnut::Application* app = Walnut::CreateApplication(argc, argv); // This is a function declared in Application.h

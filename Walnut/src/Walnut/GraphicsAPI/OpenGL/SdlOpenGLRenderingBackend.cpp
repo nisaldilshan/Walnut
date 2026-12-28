@@ -69,10 +69,6 @@ namespace Walnut
 		ImGui_ImplSDL3_Shutdown();
     }
 
-    void OpenGLRenderingBackend::FrameBegin()
-    {
-    }
-
     void OpenGLRenderingBackend::FrameEnd()
     {
     }

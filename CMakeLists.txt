@@ -45,9 +45,7 @@ if(NOT DEFINED CMAKE_POSITION_INDEPENDENT_CODE)
 endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "iOS")
-    set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO")
     set(CMAKE_XCODE_EFFECTIVE_PLATFORMS "-iphoneos;-iphonesimulator")
-    add_compile_definitions(__iOS__)
 endif()
 
 #### WALNUT GRAPHICS ###

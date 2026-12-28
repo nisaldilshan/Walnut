@@ -4,6 +4,7 @@
 // Adapted from Dear ImGui Vulkan example
 //
 
+#include <algorithm>
 #include <iostream>
 #include <thread>
 #include <imgui.h>
@@ -192,7 +193,12 @@ namespace Walnut {
 		int w = 0, h = 0;
 		if (!SDL_GetWindowSafeArea(window, &safe) || !SDL_GetWindowSize(window, &w, &h) || safe.w <= 0 || safe.h <= 0)
 			return {};
-		return { float(safe.x), float(safe.y), float(w - (safe.x + safe.w)), float(h - (safe.y + safe.h)) };
+		return {
+			std::max(0.0f, float(safe.x)),
+			std::max(0.0f, float(safe.y)),
+			std::max(0.0f, float(w - (safe.x + safe.w))),
+			std::max(0.0f, float(h - (safe.y + safe.h)))
+		};
 	}
 
 	void Application::MainLoop()

@@ -18,7 +18,7 @@ else()
 endif()
 
 if(WALNUT_RENDERER STREQUAL "OpenGL")
-    if(NOT EMSCRIPTEN AND NOT ANDROID) # these use the platform's OpenGL ES
+    if(NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS) # these use the platform's OpenGL ES
         find_dependency(glad)
         find_dependency(OpenGL)
         if(UNIX AND NOT APPLE)

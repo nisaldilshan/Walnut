@@ -299,6 +299,7 @@ jobs:
   ios:
     name: iOS simulator ${{ matrix.renderer }}
     runs-on: macos-26 # Apple silicon, Xcode 26
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -322,8 +323,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.conan2/p
-          key: conan-ios-${{ hashFiles('conanfile.py', 'testing/conan-profiles/ios') }}
-          restore-keys: conan-ios-
+          key: conan-ios-${{ matrix.renderer }}-${{ hashFiles('conanfile.py', 'testing/conan-profiles/ios') }}
+          restore-keys: conan-ios-${{ matrix.renderer }}-
 
       - name: Build
         # Xcode provides the compiler and the iOS SDK, so the profile needs no tool package.

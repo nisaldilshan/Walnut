@@ -105,7 +105,7 @@ The renderers use the OpenGL ES and Vulkan libraries that are part of Android, s
 Building for iOS needs a Mac with Xcode, which provides the compiler, the iOS SDK and the simulator. Use Conan with the iOS profile in `testing/conan-profiles/ios`. Only the OpenGL renderer (OpenGL ES 3) works on iOS so far, and the windowing system is always SDL.
 
 ```bash
-conan build . --build=missing -pr:h testing/conan-profiles/ios -pr:b default -o "&:rendering_backend=OpenGL"
+conan build . --build=missing -pr:h testing/conan-profiles/ios -pr:b default -s build_type=Release -o "&:rendering_backend=OpenGL"
 ```
 
 This builds the example app as the bundle `build/Release/WalnutApp/App.app`, for the simulator on an Apple silicon Mac and iOS 15 or newer. Add `-s arch=x86_64` for the simulator on an Intel Mac. The bundle's `Info.plist` is generated from `WalnutApp/iOS/Info.plist.in`, and the bundle has an ad-hoc signature, which is enough for the simulator. To run it on a booted simulator:

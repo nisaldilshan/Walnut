@@ -39,8 +39,7 @@
 	<dict/>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>arm64</string>
-		<string>@WALNUT_IOS_RENDERER_CAPABILITY@</string>
+@WALNUT_IOS_REQUIRED_DEVICE_CAPABILITIES@
 	</array>
 	<!-- A mouse or trackpad sends pointer events, so SDL reports mouse motion, hovering and the buttons, rather than
 	     touches only -->

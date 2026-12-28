@@ -46,7 +46,7 @@ namespace Walnut {
 		virtual bool ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height) { return false; }
 		virtual void FramePresent() = 0;
 		// Blocks until the GPU has finished all submitted work, e.g. before destroying resources that frames still
-		// in flight may use. A no-op for backends that keep such resources alive themselves (OpenGL, WebGPU).
+		// in flight may use, or before going to the background on mobile platforms. A no-op where not needed (WebGPU).
 		virtual void WaitIdle() {}
 		// Called when the app returns to the foreground on mobile platforms, where the window's surface may have been
 		// replaced while it was in the background. A no-op where the windowing library restores the surface itself

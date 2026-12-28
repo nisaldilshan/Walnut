@@ -251,12 +251,20 @@ class Walnut(ConanFile):
             self.cpp_info.libs = ["walnut", "walnut-graphics-webgpu", "walnut-imgui-webgpu", "glfw3webgpu"]
             self.cpp_info.defines = ["RENDERER_BACKEND=3"]
 
+        if self.options.windowing_system == "SDL":
+            self.cpp_info.defines.append("USE_SDL")
+
         if self.settings.os == 'Android':
             # The static renderer libraries use the system's OpenGL ES or Vulkan loader
             if self.options.rendering_backend == "OpenGL":
                 self.cpp_info.system_libs = ["GLESv3"]
             elif self.options.rendering_backend == "Vulkan":
                 self.cpp_info.system_libs = ["vulkan"]
+        elif self.settings.os == 'iOS':
+            # walnut is a static library on iOS; consumers need the frameworks it links against
+            self.cpp_info.frameworks = ["GameController"]
+            if self.options.rendering_backend == "OpenGL":
+                self.cpp_info.frameworks.append("OpenGLES")
 
         manifest_dir = self._validation_layer_manifest_dir()
         if os.path.isdir(manifest_dir):

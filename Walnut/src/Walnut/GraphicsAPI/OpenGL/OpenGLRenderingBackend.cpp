@@ -137,12 +137,25 @@ namespace Walnut
 		}
     }
 
+    void OpenGLRenderingBackend::FrameBegin()
+    {
+#ifndef WALNUT_OPENGL_UIKIT
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+#endif
+		glDisable(GL_SCISSOR_TEST);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+    }
+
     void OpenGLRenderingBackend::FrameRender(uint64_t imageHandle)
     {
 		if (imageHandle == 0)
 			return;
 
+#ifndef WALNUT_OPENGL_UIKIT
+		// UIKit has no default framebuffer: SDL keeps the window's framebuffer object bound
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+#endif
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
 		glDisable(GL_SCISSOR_TEST);
@@ -199,6 +212,11 @@ namespace Walnut
 		width = w;
 		height = h;
 		return true;
+	}
+
+	void OpenGLRenderingBackend::WaitIdle()
+	{
+		glFinish();
 	}
 
 } // namespace Walnut

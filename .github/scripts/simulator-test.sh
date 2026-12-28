@@ -9,7 +9,8 @@ set -uo pipefail
 
 app=$1
 out=$2
-bundle_id=io.github.nisaldilshan.walnut
+bundle_id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist") \
+    || { echo "::error::Could not read CFBundleIdentifier from $app/Info.plist"; exit 1; }
 mkdir -p "$out"
 out=$(cd "$out" && pwd) # the simulator writes the app's output there, so the path has to be absolute
 
@@ -27,7 +28,17 @@ fi
 udid=$(xcrun simctl create walnut-test "$device_type" "$runtime") \
     || { echo "::error::simctl create failed for $device_type on $runtime"; exit 1; }
 echo "Simulator $udid: $device_type, $runtime" | tee "$out/simulator.txt"
-trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1' EXIT
+log_pid=""
+cleanup() {
+    if [ -n "$log_pid" ]; then
+        kill "$log_pid" 2>/dev/null || true
+        wait "$log_pid" 2>/dev/null || true
+        log_pid=""
+    fi
+    xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+    xcrun simctl delete "$udid" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 # Boots the simulator and waits until it has finished booting
 xcrun simctl bootstatus "$udid" -b || { echo "::error::The simulator did not boot"; exit 1; }
@@ -40,12 +51,15 @@ app_pid() {
 }
 
 xcrun simctl spawn "$udid" log stream --level debug --style compact \
-    --predicate 'process == "App" OR (eventMessage CONTAINS "io.github.nisaldilshan.walnut")' > "$out/system-log.txt" 2>&1 &
+    --predicate "process == \"App\" OR (eventMessage CONTAINS \"$bundle_id\")" > "$out/system-log.txt" 2>&1 &
 log_pid=$!
 
 # The app's stdout and stderr go to files of the output folder
-xcrun simctl launch --terminate-running-process --stdout="$out/stdout.txt" --stderr="$out/stderr.txt" \
-    "$udid" "$bundle_id" | tee "$out/launch.txt"
+if ! xcrun simctl launch --terminate-running-process --stdout="$out/stdout.txt" --stderr="$out/stderr.txt" \
+    "$udid" "$bundle_id" | tee "$out/launch.txt"; then
+    echo "::error::simctl launch failed for $bundle_id"
+    exit 1
+fi
 
 # Give the app time to create its window and render a few frames
 sleep 30
@@ -57,16 +71,21 @@ pid_started=$(app_pid)
 # To the background and back, if it is running. iOS ends apps that use the GPU in the background, so the app has to
 # stop rendering until it is back.
 if [ -n "$pid_started" ]; then
-    xcrun simctl launch "$udid" com.apple.Preferences
+    xcrun simctl launch "$udid" com.apple.Preferences || { echo "::error::simctl launch failed for com.apple.Preferences"; exit 1; }
     sleep 10
     xcrun simctl io "$udid" screenshot "$out/screenshot-background.png"
-    xcrun simctl launch "$udid" "$bundle_id" | tee "$out/launch-resume.txt"
+    if ! xcrun simctl launch "$udid" "$bundle_id" | tee "$out/launch-resume.txt"; then
+        echo "::error::simctl launch failed when resuming $bundle_id"
+        exit 1
+    fi
     sleep 20
     xcrun simctl io "$udid" screenshot "$out/screenshot-resumed.png"
 fi
 pid=$(app_pid)
 
-kill "$log_pid" 2>/dev/null
+kill "$log_pid" 2>/dev/null || true
+wait "$log_pid" 2>/dev/null || true
+log_pid=""
 # Crash reports of the simulator's processes end up in the Mac's own folder
 find ~/Library/Logs/DiagnosticReports -name 'App*' -newer "$out/simulator.txt" -exec cp {} "$out/" \; 2>/dev/null
 
