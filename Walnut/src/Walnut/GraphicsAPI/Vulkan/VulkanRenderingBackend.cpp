@@ -12,7 +12,7 @@
 #include <type_traits>
 
 namespace Walnut
-{ 
+{
     VulkanRenderingBackend::VulkanRenderingBackend()
     {}
 
@@ -21,7 +21,11 @@ namespace Walnut
 
     void VulkanRenderingBackend::SetupWindow(int width, int height)
     {
+        if (GraphicsAPI::Vulkan::IsSurfaceLost())
+            return; // ResizeWindow sets the window up with a new surface
         GraphicsAPI::Vulkan::SetupVulkanWindow(width, height);
+        if (!GraphicsAPI::Vulkan::IsSurfaceLost())
+            UpdatePipelinesForRenderPass(false);
     }
 
     bool VulkanRenderingBackend::NeedToResizeWindow()
@@ -31,6 +35,17 @@ namespace Walnut
 
     void VulkanRenderingBackend::ResizeWindow(int width, int height)
     {
+        if (GraphicsAPI::Vulkan::IsSurfaceLost())
+        {
+            // Tried again on the next frame if the window has no surface to create yet
+            if (GraphicsAPI::Vulkan::RecreateVulkanWindow(
+                    [this](VkSurfaceKHR* surface) { return CreateWindowSurface(surface); },
+                    width, height))
+            {
+                UpdatePipelinesForRenderPass(true);
+            }
+            return;
+        }
         GraphicsAPI::Vulkan::ResizeVulkanWindow(width, height);
         GraphicsAPI::Vulkan::SetSwapChainRebuildStatus(false);
     }
@@ -42,6 +57,8 @@ namespace Walnut
 
     void VulkanRenderingBackend::FrameRender(uint64_t imageHandle)
     {
+        if (!GraphicsAPI::Vulkan::IsFrameActive())
+            return; // skipped frame: nothing is recording
         if (imageHandle == 0)
             return;
 
@@ -87,6 +104,8 @@ namespace Walnut
 
     void VulkanRenderingBackend::FrameRenderImGui(void *draw_data)
     {
+        if (!GraphicsAPI::Vulkan::IsFrameActive())
+            return; // skipped frame: nothing is recording
         // Record dear imgui primitives into command buffer
         ImGui_ImplVulkan_RenderDrawData((ImDrawData*)draw_data, 
                                     GraphicsAPI::Vulkan::GetCurrentCommmandBuffer());
@@ -97,6 +116,11 @@ namespace Walnut
         GraphicsAPI::Vulkan::FrameEnd();
     }
 
+    bool VulkanRenderingBackend::IsFrameActive() const
+    {
+        return GraphicsAPI::Vulkan::IsFrameActive();
+    }
+
     bool VulkanRenderingBackend::ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height)
     {
         return GraphicsAPI::Vulkan::ReadSwapChainImage(pixels, width, height);
@@ -105,6 +129,15 @@ namespace Walnut
     void VulkanRenderingBackend::FramePresent()
     {
         GraphicsAPI::Vulkan::FramePresent();
+    }
+
+    void VulkanRenderingBackend::OnEnterForeground()
+    {
+#if defined(__ANDROID__)
+        // Android destroys the activity's native window while the app is in the background, and the surface made
+        // for it cannot be presented to again: the next frame creates a new one (ResizeWindow).
+        GraphicsAPI::Vulkan::SetSurfaceLost();
+#endif
     }
 
     WalnutWindowHandleType *VulkanRenderingBackend::GetWindowHandle()
@@ -137,11 +170,43 @@ namespace Walnut
         GraphicsAPI::VertexInputLayout vertexInputLayout; // vertexInputLayout disabled
         m_imageRenderPipeline = std::make_unique<GraphicsAPI::VulkanImageRenderPipeline>(
             GraphicsAPI::Vulkan::GetRenderPass(), layouts, vertexInputLayout);
+        m_pipelineSurfaceFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
+    }
+
+    void VulkanRenderingBackend::UpdatePipelinesForRenderPass(bool forceUpdate)
+    {
+        const VkFormat currentFormat = GraphicsAPI::Vulkan::GetSurfaceFormat();
+        if (!forceUpdate && (m_pipelineSurfaceFormat == VK_FORMAT_UNDEFINED || currentFormat == m_pipelineSurfaceFormat))
+            return;
+
+        const VkRenderPass renderPass = GraphicsAPI::Vulkan::GetRenderPass();
+        if (renderPass == VK_NULL_HANDLE)
+            return;
+
+        if (m_imguiInitialized)
+        {
+            ImGui_ImplVulkan_PipelineInfo pipelineInfo = {};
+            pipelineInfo.RenderPass = renderPass;
+            pipelineInfo.Subpass = 0;
+            pipelineInfo.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+            ImGui_ImplVulkan_CreateMainPipeline(&pipelineInfo);
+        }
+
+        if (m_imageRenderPipeline && (forceUpdate || currentFormat != m_pipelineSurfaceFormat))
+        {
+            std::vector<VkDescriptorSetLayout> layouts{m_mainImageDescriptorSetLayout};
+            GraphicsAPI::VertexInputLayout vertexInputLayout;
+            m_imageRenderPipeline = std::make_unique<GraphicsAPI::VulkanImageRenderPipeline>(
+                renderPass, layouts, vertexInputLayout);
+        }
+
+        m_pipelineSurfaceFormat = currentFormat;
     }
 
     void VulkanRenderingBackend::DestroyMainImagePipeline()
     {
         m_imageRenderPipeline.reset();
+        m_pipelineSurfaceFormat = VK_FORMAT_UNDEFINED;
         if (m_mainImageDescriptorSetLayout != VK_NULL_HANDLE)
         {
             vkDestroyDescriptorSetLayout(

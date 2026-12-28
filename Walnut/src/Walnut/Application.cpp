@@ -222,7 +222,7 @@ void Application::CaptureNextFrame(const FrameCaptureCallback& callback)
 
 void Application::CaptureFrameIfRequested()
 {
-	if (!m_FrameCaptureCallback)
+	if (!m_FrameCaptureCallback || !m_RenderingBackend->IsFrameActive())
 		return;
 
 	// Cleared before the call so the callback can request another capture.
