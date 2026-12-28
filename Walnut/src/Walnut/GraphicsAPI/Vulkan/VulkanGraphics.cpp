@@ -53,17 +53,10 @@ static uint32_t s_CurrentFrameIndex = 0;
 
 static std::vector<std::vector<std::function<void()>>> s_ResourceFreeQueue;
 
-// Checks the result of a surface query. Returns true, and marks the surface lost, when the surface is gone after
-// initial setup.
-static bool IsSurfaceLostResult(VkResult err)
+// Surface loss during initial setup is fatal; afterwards it can be recovered by recreating the surface.
+static bool IsRecoverableSurfaceLoss(VkResult err)
 {
-	if (err == VK_ERROR_SURFACE_LOST_KHR && s_WindowInitialized)
-	{
-		s_SurfaceLost = true;
-		return true;
-	}
-	Vulkan::check_vk_result(err);
-	return false;
+	return err == VK_ERROR_SURFACE_LOST_KHR && s_WindowInitialized;
 }
 
 // Starts over after a swapchain was created: it may have a different number of images than the last one. The device
@@ -334,8 +327,13 @@ void Vulkan::SetupVulkanWindow(int width, int height)
 
 	// Check for WSI support
 	VkBool32 res = VK_FALSE;
-	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, g_MainWindowData.Surface, &res)))
+	VkResult err = vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, g_MainWindowData.Surface, &res);
+	if (IsRecoverableSurfaceLoss(err))
+	{
+		s_SurfaceLost = true;
 		return;
+	}
+	check_vk_result(err);
 	if (res != VK_TRUE)
 	{
 		fprintf(stderr, "Error no WSI support on physical device 0\n");
@@ -343,8 +341,13 @@ void Vulkan::SetupVulkanWindow(int width, int height)
 	}
 
 	VkSurfaceCapabilitiesKHR surfaceCapabilities;
-	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities)))
+	err = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities);
+	if (IsRecoverableSurfaceLoss(err))
+	{
+		s_SurfaceLost = true;
 		return;
+	}
+	check_vk_result(err);
 
 	// Select Surface Format
 	const VkFormat requestSurfaceImageFormat[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM };
@@ -688,8 +691,13 @@ void Vulkan::QueueSubmit(VkSubmitInfo info)
 void Vulkan::ResizeVulkanWindow(int width, int height)
 {
 	VkSurfaceCapabilitiesKHR surfaceCapabilities;
-	if (IsSurfaceLostResult(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities)))
+	VkResult err = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &surfaceCapabilities);
+	if (IsRecoverableSurfaceLoss(err))
+	{
+		s_SurfaceLost = true;
 		return;
+	}
+	check_vk_result(err);
     ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device,
 										&g_MainWindowData, g_QueueFamily, g_Allocator,
 										width, height, g_MinImageCount, g_SwapChainImageUsage);
