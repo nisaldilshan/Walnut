@@ -271,6 +271,10 @@ class Walnut(ConanFile):
             self.cpp_info.frameworks = ["GameController"]
             if self.options.rendering_backend == "OpenGL":
                 self.cpp_info.frameworks.append("OpenGLES")
+            elif self.options.rendering_backend == "Vulkan":
+                # For the Objective-C categories in MoltenVK, a static library
+                self.cpp_info.exelinkflags = ["-ObjC"]
+                self.cpp_info.sharedlinkflags = ["-ObjC"]
 
         manifest_dir = self._validation_layer_manifest_dir()
         if os.path.isdir(manifest_dir):

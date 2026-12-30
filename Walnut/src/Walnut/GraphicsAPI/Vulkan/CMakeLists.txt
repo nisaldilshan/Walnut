@@ -21,6 +21,11 @@ else()
 endif()
 
 target_link_libraries(walnut-graphics-vulkan PUBLIC ${WALNUT_VULKAN_TARGET})
+if(IOS)
+    # MoltenVK adds methods to Metal's classes in Objective-C categories, which the linker leaves out of a static
+    # library without this
+    target_link_options(walnut-graphics-vulkan INTERFACE -ObjC)
+endif()
 
 if(vulkan-validationlayers_FOUND)
     # Create a custom target that echoes the path during the build step
