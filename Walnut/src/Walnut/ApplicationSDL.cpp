@@ -4,6 +4,7 @@
 // Adapted from Dear ImGui Vulkan example
 //
 
+#include <algorithm>
 #include <iostream>
 #include <thread>
 #include <imgui.h>
@@ -12,12 +13,11 @@
 #include <SDL3/SDL.h>
 
 #include "RenderingBackend.h"
-#include "Image.h"
 
 Walnut_API bool g_ApplicationRunning = true;
 
 static Walnut::Application* s_Instance = nullptr;
-
+static SDL_EventFilter s_LifecycleEventWatch = nullptr;
 
 namespace Walnut {
 
@@ -46,16 +46,14 @@ namespace Walnut {
 	void Application::OnWindowResize(WalnutWindowHandleType *win)
     {
 		int w, h;
-		SDL_GetWindowSize(win, &w, &h);
-		if (w == 0 || h == 0) {
+		SDL_GetWindowSizeInPixels(win, &w, &h);
+		m_FramebufferWidth = w > 0 ? static_cast<uint32_t>(w) : 0;
+		m_FramebufferHeight = h > 0 ? static_cast<uint32_t>(h) : 0;
+		if (w <= 0 || h <= 0) {
 			return; // minimised: a zero-extent swapchain or image is invalid, keep the old ones until restored
 		}
 		m_RenderingBackend->SetupWindow(w, h);
 		std::cout << "Resized window to: x=" << w << ", y=" << h << std::endl;
-		if (m_Specification.UseImGui) {
-			return; // when using ImGui, we don't need to resize our main image, as ImGui will render to it directly
-		}
-		m_ImageToRender = std::make_unique<Image>(w, h, ImageFormat::RGBA);
     }
 
 	void Application::Init()
@@ -76,7 +74,7 @@ namespace Walnut {
 #if defined(__EMSCRIPTEN__)
 			glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 			glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-#elif defined(__ANDROID__)
+#elif defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 			SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -87,7 +85,13 @@ namespace Walnut {
 #endif
 			SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
             SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+#if !defined(SDL_PLATFORM_ANDROID) && !defined(SDL_PLATFORM_IOS)
+			// Not with OpenGL ES 3.0, which converts to sRGB on an sRGB surface with no glDisable(GL_FRAMEBUFFER_SRGB)
+			// to turn that off for ImGui, as the OpenGL renderer does elsewhere (only the optional
+			// EXT_sRGB_write_control has it). On Android, SDL also cannot create the window's EGL surface when the
+			// device lacks EGL_KHR_gl_colorspace (the emulator does).
 			SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 1);
+#endif
 		}
 		else if (RenderingBackend::GetBackend() == RenderingBackend::BACKEND::Vulkan)
 		{
@@ -124,14 +128,36 @@ namespace Walnut {
 		else
 		{
 			// when not using ImGui, we need to create our main image pipeline here,
-			m_RenderingBackend->CreateMainImagePipeline(m_ImageToRender);
+			m_RenderingBackend->CreateMainImagePipeline();
 		}
+
+		// Mobile platforms. SDL does not queue these events, so SDL_PollEvent never returns them: it calls event watches
+		// while it handles the change, on this thread. On Android it then blocks in SDL_PollEvent until the app is back,
+		// with a new surface.
+		s_LifecycleEventWatch = [](void* userdata, SDL_Event* event)
+		{
+			auto* app = static_cast<Application*>(userdata);
+			if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_TERMINATING)
+			{
+				app->m_RenderingPaused = true;
+				app->m_RenderingBackend->WaitIdle();
+			}
+			else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+			{
+				app->m_RenderingPaused = false;
+				app->m_LastFrameTimePoint = std::chrono::steady_clock::now();
+				app->m_RenderingBackend->OnEnterForeground();
+			}
+			return true;
+		};
+		SDL_AddEventWatch(s_LifecycleEventWatch, this);
 	}
 
 	void Application::Shutdown()
 	{
+		SDL_RemoveEventWatch(s_LifecycleEventWatch, this);
+		s_LifecycleEventWatch = nullptr;
 		LayerStackShutdown();
-		m_ImageToRender.reset();
 		m_RenderingBackend->Shutdown();
 
 		if (m_Specification.UseImGui) {
@@ -158,6 +184,23 @@ namespace Walnut {
 		return displayScale / pixelDensity;
 	}
 
+	Application::SafeAreaInsets Application::QuerySafeAreaInsets() const
+	{
+		// The whole window on desktops. On iOS the window extends under the status bar, the notch and the home
+		// indicator, and on Android under the system bars when the app is drawn edge to edge.
+		WalnutWindowHandleType* window = m_RenderingBackend->GetWindowHandle();
+		SDL_Rect safe;
+		int w = 0, h = 0;
+		if (!SDL_GetWindowSafeArea(window, &safe) || !SDL_GetWindowSize(window, &w, &h) || safe.w <= 0 || safe.h <= 0)
+			return {};
+		return {
+			std::max(0.0f, float(safe.x)),
+			std::max(0.0f, float(safe.y)),
+			std::max(0.0f, float(w - (safe.x + safe.w))),
+			std::max(0.0f, float(h - (safe.y + safe.h)))
+		};
+	}
+
 	void Application::MainLoop()
 	{
 		// Poll and handle events (inputs, window resize, etc.)
@@ -177,8 +220,8 @@ namespace Walnut {
                 m_Running = false;
             }
 
-			if (event.type == SDL_EVENT_WINDOW_RESIZED) {
-				OnWindowResize(m_RenderingBackend->GetWindowHandle());
+			if (event.type == SDL_EVENT_WINDOW_RESIZED || event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+				m_ResizePending = true;
 			}
 
 			if (event.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
@@ -186,14 +229,26 @@ namespace Walnut {
 			}
         }
 
+		// No frame while there may be no surface to render to
+		if (m_RenderingPaused) {
+			SDL_Delay(10); // the sleep amount can be 0
+			return;
+		}
+
+		if (m_ResizePending) {
+			m_ResizePending = false;
+			OnWindowResize(m_RenderingBackend->GetWindowHandle());
+		}
+
 		LayerStackOnUpdate();
 
 		// Resize swap chain?
 		if (m_RenderingBackend->NeedToResizeWindow())
 		{
 			int width, height;
-			//glfwGetFramebufferSize(m_RenderingBackend->GetWindowHandle(), &width, &height);
-            SDL_GetWindowSize(m_RenderingBackend->GetWindowHandle(), &width, &height);
+			SDL_GetWindowSizeInPixels(m_RenderingBackend->GetWindowHandle(), &width, &height);
+			m_FramebufferWidth = width > 0 ? static_cast<uint32_t>(width) : 0;
+			m_FramebufferHeight = height > 0 ? static_cast<uint32_t>(height) : 0;
 			if (width > 0 && height > 0)
 				m_RenderingBackend->ResizeWindow(width, height);
 		}
@@ -210,7 +265,8 @@ namespace Walnut {
 			main_is_minimized = (main_draw_data->DisplaySize.x <= 0.0f || main_draw_data->DisplaySize.y <= 0.0f);
 		} else {
 			const Uint32 flags = SDL_GetWindowFlags(m_RenderingBackend->GetWindowHandle());
-			main_is_minimized = (flags & SDL_WINDOW_MINIMIZED) != 0;
+			main_is_minimized = (flags & SDL_WINDOW_MINIMIZED) != 0
+				|| m_FramebufferWidth == 0 || m_FramebufferHeight == 0;
 		}
 
 		if (!main_is_minimized) {
@@ -219,7 +275,7 @@ namespace Walnut {
 				ImDrawData* main_draw_data = ImGui::GetDrawData();
 				m_RenderingBackend->FrameRenderImGui(main_draw_data);
 			} else {
-				m_RenderingBackend->FrameRender(m_ImageToRender);
+				m_RenderingBackend->FrameRender(m_MainImageHandle);
 			}
 			m_RenderingBackend->FrameEnd();
 			CaptureFrameIfRequested();

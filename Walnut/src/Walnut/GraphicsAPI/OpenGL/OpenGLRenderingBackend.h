@@ -20,15 +20,16 @@ public:
 	void ResizeWindow(int width, int height) override;
 	void CreateImGuiPipeline() override;
 	void DestroyImGuiPipeline() override;
-	void CreateMainImagePipeline(std::unique_ptr<Image>& mainImage) override;
+	void CreateMainImagePipeline() override;
 	void DestroyMainImagePipeline() override;
 	void StartImGuiFrame() override;
 	void FrameBegin() override;
-	void FrameRender(std::unique_ptr<Image>& mainImage) override;
+	void FrameRender(uint64_t imageHandle) override;
 	void FrameRenderImGui(void* draw_data) override;
 	void FrameEnd() override;
 	bool ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height) override;
 	void FramePresent() override;
+	void WaitIdle() override;
 	WalnutWindowHandleType* GetWindowHandle() override;
 	void Shutdown() override;
 	void Cleanup() override;
@@ -40,6 +41,8 @@ private:
 	const char** m_extensions = nullptr;
 	WalnutWindowHandleType* m_windowHandle = nullptr;
 	uint32_t m_imageRenderShaderProgram = 0;
+	uint32_t m_emptyVAO = 0;
+	uint32_t m_windowFramebuffer = 0; // not 0 on iOS, where SDL creates the window's framebuffer
 };
 
 

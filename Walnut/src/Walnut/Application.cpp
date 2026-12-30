@@ -12,7 +12,6 @@
 #include <imgui_freetype.h>
 
 #include "RenderingBackend.h"
-#include "Image.h"
 
 // Emedded font
 #include "ImGui/Inter-Regular.embed"
@@ -132,9 +131,13 @@ void Application::SetupImGuiForOneIteration()
 	if (m_MenubarCallback)
 		window_flags |= ImGuiWindowFlags_MenuBar;
 
+	// The dockspace fills the main window, except where system UI may cover it (mobile platforms). ImGui's
+	// coordinates are window coordinates, like the insets.
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
-	ImGui::SetNextWindowPos(viewport->WorkPos);
-	ImGui::SetNextWindowSize(viewport->WorkSize);
+	const SafeAreaInsets insets = QuerySafeAreaInsets();
+	ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + insets.Left, viewport->WorkPos.y + insets.Top));
+	ImGui::SetNextWindowSize(ImVec2(std::max(viewport->WorkSize.x - insets.Left - insets.Right, 0.0f),
+	                                std::max(viewport->WorkSize.y - insets.Top - insets.Bottom, 0.0f)));
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -223,7 +226,7 @@ void Application::CaptureNextFrame(const FrameCaptureCallback& callback)
 
 void Application::CaptureFrameIfRequested()
 {
-	if (!m_FrameCaptureCallback)
+	if (!m_FrameCaptureCallback || !m_RenderingBackend->IsFrameActive())
 		return;
 
 	// Cleared before the call so the callback can request another capture.
@@ -253,9 +256,19 @@ void Application::SetSleepAmount(std::chrono::milliseconds sleepAmount)
 	m_SleepAmount = sleepAmount;
 }
 
-std::unique_ptr<Image>& Application::MainImageRef()
+void Application::SetMainImageHandle(uint64_t handle)
 {
-    return m_ImageToRender;
+	m_MainImageHandle = handle;
+}
+
+uint32_t Application::GetFramebufferWidth() const
+{
+	return m_FramebufferWidth;
+}
+
+uint32_t Application::GetFramebufferHeight() const
+{
+	return m_FramebufferHeight;
 }
 
 void Application::ApplyLayerChangesIfNotRunning()

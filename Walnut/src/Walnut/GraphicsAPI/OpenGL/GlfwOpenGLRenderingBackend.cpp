@@ -79,10 +79,6 @@ namespace Walnut
 		ImGui_ImplGlfw_Shutdown();
     }
 
-    void OpenGLRenderingBackend::FrameBegin()
-    {
-    }
-
     void OpenGLRenderingBackend::FrameEnd()
     {
     }

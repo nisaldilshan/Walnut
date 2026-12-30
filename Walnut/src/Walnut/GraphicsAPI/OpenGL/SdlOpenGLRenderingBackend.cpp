@@ -4,7 +4,6 @@
 
 #include "OpenGLGraphics.h"
 
-#define IMGUI_IMPL_OPENGL_ES3
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
@@ -27,6 +26,8 @@ namespace Walnut
 			return;
 		}
 		SDL_GL_MakeCurrent(m_windowHandle, g_SDLcontext);		
+		m_windowFramebuffer = static_cast<uint32_t>(SDL_GetNumberProperty(SDL_GetWindowProperties(m_windowHandle),
+			SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0));
 
 		GraphicsAPI::OpenGL::SetupOpenGL((void*)SDL_GL_GetProcAddress);
 		
@@ -49,7 +50,7 @@ namespace Walnut
 	void OpenGLRenderingBackend::CreateImGuiPipeline()
 	{
 		ImGui_ImplSDL3_InitForOpenGL(m_windowHandle, g_SDLcontext);
-#if defined(__ANDROID__)
+#ifdef WALNUT_OPENGL_ES
 		auto result = ImGui_ImplOpenGL3_Init("#version 300 es");
 		assert(result);
 #else
@@ -68,10 +69,6 @@ namespace Walnut
     {
 		ImGui_ImplOpenGL3_Shutdown();
 		ImGui_ImplSDL3_Shutdown();
-    }
-
-    void OpenGLRenderingBackend::FrameBegin()
-    {
     }
 
     void OpenGLRenderingBackend::FrameEnd()

@@ -10,8 +10,6 @@
 
 namespace Walnut {
 
-	class Image;
-
 	class Walnut_API RenderingBackend
 	{
 	public:
@@ -33,20 +31,27 @@ namespace Walnut {
 		virtual void ResizeWindow(int width, int height) = 0;
 		virtual void CreateImGuiPipeline() = 0;
 		virtual void DestroyImGuiPipeline() = 0;
-		virtual void CreateMainImagePipeline(std::unique_ptr<Image>& mainImage) = 0;
+		virtual void CreateMainImagePipeline() = 0;
 		virtual void DestroyMainImagePipeline() = 0;
 		virtual void StartImGuiFrame() = 0;
 		virtual void FrameBegin() = 0;
-		virtual void FrameRender(std::unique_ptr<Image>& mainImage) = 0;
+		virtual void FrameRender(uint64_t imageHandle) = 0;
 		virtual void FrameRenderImGui(void* draw_data) = 0;
 		virtual void FrameEnd() = 0;
+		// Whether FrameBegin started a frame that can be recorded, read back, and presented. False when the backend
+		// skipped the frame, e.g. while a Vulkan swapchain is out of date or its surface is lost.
+		virtual bool IsFrameActive() const { return true; }
 		// Reads back the frame rendered to the main window, between FrameEnd and FramePresent, as RGBA8 pixels
 		// with the top row first. Returns false if the backend cannot read frames back.
 		virtual bool ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height) { return false; }
 		virtual void FramePresent() = 0;
 		// Blocks until the GPU has finished all submitted work, e.g. before destroying resources that frames still
-		// in flight may use. A no-op for backends that keep such resources alive themselves (OpenGL, WebGPU).
+		// in flight may use, or before going to the background on mobile platforms. A no-op where not needed (WebGPU).
 		virtual void WaitIdle() {}
+		// Called when the app returns to the foreground on mobile platforms, where the window's surface may have been
+		// replaced while it was in the background. A no-op where the windowing library restores the surface itself
+		// (OpenGL, whose EGL surface SDL recreates).
+		virtual void OnEnterForeground() {}
 
 		static BACKEND GetBackend() { return s_backend; }
 		static std::unique_ptr<RenderingBackend> Create();

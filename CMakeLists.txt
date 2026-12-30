@@ -40,7 +40,9 @@ else()
 endif()
 
 #### PLATFORM SETTINGS ###
-set(CMAKE_INSTALL_RPATH "@executable_path")
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@executable_path")
+endif()
 set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS YES CACHE BOOL "Export all symbols")
 # The static graphics libraries end up in walnut, which is a shared library on Linux and macOS.
@@ -49,9 +51,7 @@ if(NOT DEFINED CMAKE_POSITION_INDEPENDENT_CODE)
 endif()
 
 if(CMAKE_SYSTEM_NAME MATCHES "iOS")
-    set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO")
     set(CMAKE_XCODE_EFFECTIVE_PLATFORMS "-iphoneos;-iphonesimulator")
-    add_compile_definitions(__iOS__)
 endif()
 
 #### WALNUT GRAPHICS ###
@@ -63,7 +63,7 @@ endif()
 add_subdirectory(Walnut/src/Walnut/GraphicsAPI/${RENDERER})
 
 #### ENGINE ###
-if(WIN32)
+if(WIN32 OR IOS) # an iOS app bundle can only carry shared libraries as frameworks
     add_library (walnut STATIC)
 elseif(DEFINED BUILD_SHARED_LIBS)
     add_library (walnut) # follows BUILD_SHARED_LIBS, e.g. as set by the vcpkg triplet
@@ -83,6 +83,11 @@ if (WINDOWING_SYSTEM STREQUAL "SDL")
     target_sources(walnut PRIVATE Walnut/src/Walnut/ApplicationSDL.cpp
                                 Walnut/src/Walnut/Input/SDLInput.cpp)
     target_link_libraries(walnut PRIVATE SDL3::SDL3)
+    if(IOS)
+        # SDL's UIKit code uses GameController for hardware keyboards and mice, but the sdl/3.4.0 recipe only adds
+        # the framework with the joystick subsystem, which Walnut turns off
+        target_link_libraries(walnut PRIVATE "-framework GameController")
+    endif()
     target_compile_definitions(walnut INTERFACE USE_SDL)
 else()
     target_sources(walnut PRIVATE Walnut/src/Walnut/ApplicationGLFW.cpp

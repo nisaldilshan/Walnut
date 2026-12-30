@@ -3,13 +3,13 @@
 #include "OpenGLGraphics.h"
 
 #include <imgui_impl_opengl3.h>
-#include <Walnut/Image.h>
 
 #include <algorithm>
+#include <cassert>
 #include <iostream>
 #include <vector>
 
-#ifdef __EMSCRIPTEN__
+#ifdef WALNUT_OPENGL_ES
 #define WALNUT_GLSL_VERSION "#version 300 es\nprecision mediump float;\n"
 #else
 #define WALNUT_GLSL_VERSION "#version 330 core\n"
@@ -89,10 +89,9 @@ namespace Walnut
 	OpenGLRenderingBackend::~OpenGLRenderingBackend()
 	{}
 
-    GLuint g_emptyVAO;
-	void OpenGLRenderingBackend::CreateMainImagePipeline(std::unique_ptr<Image>& mainImage)
+	void OpenGLRenderingBackend::CreateMainImagePipeline()
     {
-		glGenVertexArrays(1, &g_emptyVAO);
+		glGenVertexArrays(1, &m_emptyVAO);
 
 		constexpr std::string_view vertexSrc = WALNUT_GLSL_VERSION R"(
 			out vec2 v_TexCoord;
@@ -126,22 +125,46 @@ namespace Walnut
 
     void OpenGLRenderingBackend::DestroyMainImagePipeline()
     {
+		if (m_imageRenderShaderProgram != 0)
+		{
+			glDeleteProgram(m_imageRenderShaderProgram);
+			m_imageRenderShaderProgram = 0;
+		}
+		if (m_emptyVAO != 0)
+		{
+			glDeleteVertexArrays(1, &m_emptyVAO);
+			m_emptyVAO = 0;
+		}
     }
 
-    void OpenGLRenderingBackend::FrameRender(std::unique_ptr<Image> &mainImage)
+    void OpenGLRenderingBackend::FrameBegin()
     {
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
+		glDisable(GL_SCISSOR_TEST);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    void OpenGLRenderingBackend::FrameRender(uint64_t imageHandle)
+    {
+		if (imageHandle == 0)
+			return;
+
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glDisable(GL_SCISSOR_TEST);
+
 		// Bind your texture to texture unit 0
 		glActiveTexture(GL_TEXTURE0);
-		const auto textureiD = mainImage->GetHandle();
-		glBindTexture(GL_TEXTURE_2D, (GLuint)(intptr_t)textureiD);
+		glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(imageHandle));
 
 		// Bind your shader and textures via uniforms
 		glUseProgram(m_imageRenderShaderProgram);
 		glUniform1i(glGetUniformLocation(m_imageRenderShaderProgram, "u_Texture"), 0);
 		glUniform1f(glGetUniformLocation(m_imageRenderShaderProgram, "u_TilingFactor"), 1.0f); 
 
-
-		glBindVertexArray(g_emptyVAO); // Bind the empty VAO
+		glBindVertexArray(m_emptyVAO); // Bind the empty VAO
 		// Draw exactly 3 vertices. The Vertex Shader handles the rest!
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 		glBindVertexArray(0); // Unbind the VAO
@@ -149,7 +172,7 @@ namespace Walnut
 
 	void OpenGLRenderingBackend::FrameRenderImGui(void* draw_data)
 	{
-#ifndef __EMSCRIPTEN__ // WebGL has no GL_FRAMEBUFFER_SRGB
+#ifndef WALNUT_OPENGL_ES // OpenGL ES has no GL_FRAMEBUFFER_SRGB
 		glDisable(GL_FRAMEBUFFER_SRGB); // <--- DISABLE THIS for ImGui
 #endif
 		ImGui_ImplOpenGL3_RenderDrawData((ImDrawData*)draw_data);
@@ -163,8 +186,7 @@ namespace Walnut
 			return false;
 
 		std::vector<uint8_t> bottomUp(size_t(w) * h * 4);
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		glReadBuffer(GL_BACK);
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
 		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, bottomUp.data());
 		if (glGetError() != GL_NO_ERROR)
@@ -179,6 +201,11 @@ namespace Walnut
 		width = w;
 		height = h;
 		return true;
+	}
+
+	void OpenGLRenderingBackend::WaitIdle()
+	{
+		glFinish();
 	}
 
 } // namespace Walnut
