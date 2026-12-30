@@ -66,6 +66,11 @@ class Walnut(ConanFile):
             # iOS has no desktop OpenGL, only OpenGL ES (the opengles option). The sdl/3.4.0 recipe does not require
             # opengl/system on iOS, but still lists it in package_info() when this option is on, and Conan stops.
             self.options["sdl/*"].opengl = False
+            if self.options.rendering_backend == "Vulkan":
+                # Linked into the app, where SDL looks for it first. A shared library would have to be embedded in
+                # the app bundle.
+                self.options["moltenvk/*"].shared = False
+                self.options["moltenvk/*"].tools = False # a command line shader converter
 
     def validate(self):
         # Validation checks move here
@@ -122,8 +127,7 @@ class Walnut(ConanFile):
             pass
         elif self.settings.os == 'iOS':
             if self.options.rendering_backend == "Vulkan":
-                self.requires("vulkan-headers/1.3.239.0")
-                self.requires("moltenvk/1.2.0")
+                self.requires("moltenvk/1.3.0")
         else:
             raise ConanInvalidConfiguration("Unsupported Platform")
 

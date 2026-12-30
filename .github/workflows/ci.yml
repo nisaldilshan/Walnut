@@ -300,12 +300,11 @@ jobs:
   ios:
     name: iOS simulator ${{ matrix.renderer }}
     runs-on: macos-26 # Apple silicon, Xcode 26
-    timeout-minutes: 30
+    timeout-minutes: 60 # Vulkan builds MoltenVK from source when it is not in the cache
     strategy:
       fail-fast: false
       matrix:
-        # OpenGL ES 3 only for now. Vulkan needs MoltenVK for iOS.
-        renderer: [ OpenGL ]
+        renderer: [ OpenGL, Vulkan ] # OpenGL ES 3, and Vulkan through MoltenVK
 
     steps:
       - uses: actions/checkout@v4

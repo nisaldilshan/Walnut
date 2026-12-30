@@ -20,25 +20,7 @@ else()
     target_link_libraries(walnut-graphics-vulkan PUBLIC glfw)
 endif()
 
-if(WALNUT_VULKAN_PACKAGE STREQUAL "moltenvk")
-    if(CMAKE_SYSTEM_NAME MATCHES "iOS")
-        target_include_directories(walnut-graphics-vulkan PUBLIC /Users/nisal/Downloads/MoltenVK/MoltenVK/include)
-        target_link_libraries(walnut-graphics-vulkan PUBLIC
-                                /Users/nisal/Downloads/MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a
-                                "-framework Metal"
-                                "-framework MetalKit"
-                                "-framework Foundation"
-                                "-framework QuartzCore"
-                                "-framework IOSurface"
-                                "-framework CoreVideo"
-                                "-framework IOKit"
-                            )
-    else()
-        target_link_libraries(walnut-graphics-vulkan PUBLIC moltenvk::moltenvk)
-    endif()
-else()
-    target_link_libraries(walnut-graphics-vulkan PUBLIC ${WALNUT_VULKAN_TARGET})
-endif()
+target_link_libraries(walnut-graphics-vulkan PUBLIC ${WALNUT_VULKAN_TARGET})
 
 if(vulkan-validationlayers_FOUND)
     # Create a custom target that echoes the path during the build step
