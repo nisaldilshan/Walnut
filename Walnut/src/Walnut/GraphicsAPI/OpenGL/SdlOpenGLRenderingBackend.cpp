@@ -26,6 +26,8 @@ namespace Walnut
 			return;
 		}
 		SDL_GL_MakeCurrent(m_windowHandle, g_SDLcontext);		
+		m_windowFramebuffer = static_cast<uint32_t>(SDL_GetNumberProperty(SDL_GetWindowProperties(m_windowHandle),
+			SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0));
 
 		GraphicsAPI::OpenGL::SetupOpenGL((void*)SDL_GL_GetProcAddress);
 		

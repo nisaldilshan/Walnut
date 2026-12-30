@@ -11,8 +11,6 @@
 #include <GLES3/gl3.h>
 #elif defined(__APPLE__) && TARGET_OS_IPHONE
 #define WALNUT_OPENGL_ES
-// UIKit has no default framebuffer: SDL renders to a framebuffer object of its own
-#define WALNUT_OPENGL_UIKIT
 #include <OpenGLES/ES3/gl.h>
 #else
 #include <glad/glad.h>
