@@ -3,12 +3,13 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .zed/vsdev.ps1 cmake --build --preset conan-debug
 #
-# All arguments are joined into one command line, because Zed splits task arguments on spaces.
 # No param() block on purpose: arguments such as -DFOO=ON must reach $args, not PowerShell's binder.
+# Write -DFOO=ON, not -DFOO:BOOL=ON: powershell -File splits arguments that start with a dash at a colon.
 
 $ErrorActionPreference = 'Stop'
-$command = $args -join ' '
-if (-not $command) { throw 'Usage: vsdev.ps1 <command> [arguments...]' }
+if (-not $args) { throw 'Usage: vsdev.ps1 <command> [arguments...]' }
+$command = $args[0]
+$commandArgs = @($args | Select-Object -Skip 1)
 
 $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
 $env:PATH = "$installer;$env:PATH"  # VsDevCmd looks up vswhere.exe on PATH
@@ -20,10 +21,10 @@ Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
-Write-Host "> $command"
+Write-Host "> $args"
 $global:LASTEXITCODE = 0
 try {
-    Invoke-Expression $command
+    & $command @commandArgs
 } catch {
     Write-Host $_ -ForegroundColor Red
     exit 1

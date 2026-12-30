@@ -33,9 +33,6 @@
     "program": "$ZED_WORKTREE_ROOT/build/WalnutApp/Debug/App.exe",
     "args": [],
     "cwd": "$ZED_WORKTREE_ROOT/build/WalnutApp/Debug",
-    "env": {
-      "VK_LAYER_PATH": "C:/.conan/318e52/1/bin"
-    },
     "stopOnEntry": false
   }
 ]
