@@ -29,6 +29,7 @@ public:
 	void FrameEnd() override;
 	bool ReadFramePixels(std::vector<uint8_t>& pixels, uint32_t& width, uint32_t& height) override;
 	void FramePresent() override;
+	void WaitIdle() override;
 	WalnutWindowHandleType* GetWindowHandle() override;
 	void Shutdown() override;
 	void Cleanup() override;
@@ -41,6 +42,7 @@ private:
 	WalnutWindowHandleType* m_windowHandle = nullptr;
 	uint32_t m_imageRenderShaderProgram = 0;
 	uint32_t m_emptyVAO = 0;
+	uint32_t m_windowFramebuffer = 0; // not 0 on iOS, where SDL creates the window's framebuffer
 };
 
 

@@ -137,12 +137,20 @@ namespace Walnut
 		}
     }
 
+    void OpenGLRenderingBackend::FrameBegin()
+    {
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
+		glDisable(GL_SCISSOR_TEST);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+    }
+
     void OpenGLRenderingBackend::FrameRender(uint64_t imageHandle)
     {
 		if (imageHandle == 0)
 			return;
 
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
 		glDisable(GL_SCISSOR_TEST);
@@ -178,8 +186,7 @@ namespace Walnut
 			return false;
 
 		std::vector<uint8_t> bottomUp(size_t(w) * h * 4);
-		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		glReadBuffer(GL_BACK);
+		glBindFramebuffer(GL_FRAMEBUFFER, m_windowFramebuffer);
 		glPixelStorei(GL_PACK_ALIGNMENT, 1);
 		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, bottomUp.data());
 		if (glGetError() != GL_NO_ERROR)
@@ -194,6 +201,11 @@ namespace Walnut
 		width = w;
 		height = h;
 		return true;
+	}
+
+	void OpenGLRenderingBackend::WaitIdle()
+	{
+		glFinish();
 	}
 
 } // namespace Walnut
