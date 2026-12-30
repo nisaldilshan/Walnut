@@ -20,7 +20,11 @@ adb install -r "$apk" || { echo "::error::adb install failed"; exit 1; }
 # away, the app's activity was relaunched within a second, which ends an SDL app.
 sleep 90
 adb logcat -c
-adb shell am start -W -n "$package/org.libsdl.app.SDLActivity" | tee "$out/am-start.txt"
+if ! adb shell am start -W -n "$package/org.libsdl.app.SDLActivity" 2>&1 | tee "$out/am-start.txt" || grep -q "^Error" "$out/am-start.txt"; then
+    adb logcat -d > "$out/logcat.txt"
+    echo "::error::$package could not be started"
+    exit 1
+fi
 
 # Give the app time to create its window and render a few frames
 sleep 30

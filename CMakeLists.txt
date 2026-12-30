@@ -36,7 +36,9 @@ else()
 endif()
 
 #### PLATFORM SETTINGS ###
-set(CMAKE_INSTALL_RPATH "@executable_path")
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@executable_path")
+endif()
 set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS YES CACHE BOOL "Export all symbols")
 # The static graphics libraries end up in walnut, which is a shared library on Linux and macOS.

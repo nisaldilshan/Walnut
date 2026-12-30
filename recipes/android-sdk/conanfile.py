@@ -66,8 +66,8 @@ class AndroidSdk(ConanFile):
     def validate(self):
         if str(self.settings.os) not in self._build_tools:
             raise ConanInvalidConfiguration(f"Google publishes the Android SDK for Linux, macOS and Windows, not {self.settings.os}")
-        if self.settings.os == "Linux" and self.settings.arch != "x86_64":
-            raise ConanInvalidConfiguration("Google publishes the Android SDK build tools for Linux on x86-64 only")
+        if self.settings.os in ("Linux", "Windows") and self.settings.arch != "x86_64":
+            raise ConanInvalidConfiguration(f"Google publishes the Android SDK build tools for {self.settings.os} on x86-64 only")
 
     def validate_build(self):
         # The same agreement sdkmanager asks to accept before it downloads anything

@@ -74,6 +74,8 @@ class Walnut(ConanFile):
             raise ConanInvalidConfiguration(f"Unsupported windowing system: {self.options.windowing_system}")
         if self.settings.os in ("Android", "iOS") and self.options.windowing_system != "SDL":
             raise ConanInvalidConfiguration(f"{self.settings.os} needs the SDL windowing system")
+        if self.settings.os in ("Android", "iOS") and self.options.rendering_backend == "WebGPU":
+            raise ConanInvalidConfiguration(f"The WebGPU renderer is not supported on {self.settings.os}")
 
     def requirements(self):
         self.requires("imgui/1.92.5-docking")
