@@ -1,0 +1,81 @@
+// Project tasks for Zed: https://zed.dev/docs/tasks
+// Zed has no per-platform tasks, so the ones that differ on Windows have a "(Windows)" version.
+//
+// On Windows, CMake, Ninja and MSVC are not on PATH outside a Visual Studio developer prompt, so each
+// CMake task runs through .zed/vsdev.ps1, which enters that environment first.
+// Give every argument its own string: Zed splits arguments that contain spaces.
+//
+// clangd finds compile_commands.json in build/. On Windows, CMake only writes it with a Ninja generator, so
+// set this in the [conf] section of your Conan profile:
+//   tools.cmake.cmaketoolchain:generator=Ninja Multi-Config
+[
+  {
+    "label": "CMake: build",
+    "command": "cmake",
+    "args": ["--build", "build/Debug"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all"
+  },
+  {
+    "label": "CMake: build (Windows)",
+    "command": "powershell",
+    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".zed/vsdev.ps1",
+      "cmake", "--build", "--preset", "conan-debug"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all"
+  },
+  {
+    // Without Conan's presets, which need CMake 3.23. The link puts compile_commands.json where clangd looks for it.
+    "label": "CMake: configure",
+    "command": "cmake -S . -B build/Debug -DCMAKE_TOOLCHAIN_FILE=generators/conan_toolchain.cmake -DCMAKE_BUILD_TYPE=Debug && ln -sf Debug/compile_commands.json build/compile_commands.json",
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all"
+  },
+  {
+    "label": "CMake: configure (Windows)",
+    "command": "powershell",
+    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".zed/vsdev.ps1",
+      "cmake", "--preset", "conan-default"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all"
+  },
+  {
+    "label": "CMake: clean",
+    "command": "cmake",
+    "args": ["--build", "build/Debug", "--target", "clean"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    "label": "CMake: clean (Windows)",
+    "command": "powershell",
+    "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".zed/vsdev.ps1",
+      "cmake", "--build", "--preset", "conan-debug", "--target", "clean"],
+    "cwd": "$ZED_WORKTREE_ROOT"
+  },
+  {
+    // Run after editing conanfile.py or deleting build/, then run "CMake: configure".
+    // Add -o "&:rendering_backend=..." / -o "&:windowing_system=..." to change the configuration.
+    "label": "Conan: install dependencies",
+    "command": "conan",
+    "args": ["install", ".", "--build=missing", "-s", "build_type=Debug"],
+    "cwd": "$ZED_WORKTREE_ROOT",
+    "save": "all"
+  },
+  {
+    // Companion to the "(Web) Open in Chrome" debug configuration.
+    "label": "Serve WalnutApp (Web)",
+    "command": "python3",
+    "args": ["-m", "http.server", "8000", "--directory", "$ZED_WORKTREE_ROOT/build/Debug/WalnutApp"],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  },
+  {
+    "label": "Serve WalnutApp (Web, Windows)",
+    "command": "python",
+    "args": ["-m", "http.server", "8000", "--directory", "$ZED_WORKTREE_ROOT/build/Debug/WalnutApp"],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "reveal": "always"
+  }
+]
