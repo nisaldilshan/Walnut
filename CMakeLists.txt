@@ -119,7 +119,7 @@ if (IS_EMSCRIPTEN)
     message("This is an Emscripten Build")
 endif()
 
-if(WALNUT_VULKAN_PACKAGE STREQUAL "moltenvk")
+if(WALNUT_VULKAN_PACKAGE STREQUAL "moltenvk" AND NOT IOS) # a static library on iOS
     set(MOLTENVK_DIR
         $<$<CONFIG:Debug>:${moltenvk_LIB_DIRS_DEBUG}>$<$<CONFIG:RelWithDebInfo>:${moltenvk_LIB_DIRS_RELWITHDEBINFO}>)
     message(STATUS "MOLTENVK_DIR" + ${MOLTENVK_DIR})

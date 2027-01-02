@@ -20,24 +20,11 @@ else()
     target_link_libraries(walnut-graphics-vulkan PUBLIC glfw)
 endif()
 
-if(WALNUT_VULKAN_PACKAGE STREQUAL "moltenvk")
-    if(CMAKE_SYSTEM_NAME MATCHES "iOS")
-        target_include_directories(walnut-graphics-vulkan PUBLIC /Users/nisal/Downloads/MoltenVK/MoltenVK/include)
-        target_link_libraries(walnut-graphics-vulkan PUBLIC
-                                /Users/nisal/Downloads/MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64_x86_64-simulator/libMoltenVK.a
-                                "-framework Metal"
-                                "-framework MetalKit"
-                                "-framework Foundation"
-                                "-framework QuartzCore"
-                                "-framework IOSurface"
-                                "-framework CoreVideo"
-                                "-framework IOKit"
-                            )
-    else()
-        target_link_libraries(walnut-graphics-vulkan PUBLIC moltenvk::moltenvk)
-    endif()
-else()
-    target_link_libraries(walnut-graphics-vulkan PUBLIC ${WALNUT_VULKAN_TARGET})
+target_link_libraries(walnut-graphics-vulkan PUBLIC ${WALNUT_VULKAN_TARGET})
+if(IOS)
+    # MoltenVK adds methods to Metal's classes in Objective-C categories, which the linker leaves out of a static
+    # library without this
+    target_link_options(walnut-graphics-vulkan INTERFACE -ObjC)
 endif()
 
 if(vulkan-validationlayers_FOUND)

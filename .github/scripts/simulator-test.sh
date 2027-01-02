@@ -54,6 +54,10 @@ xcrun simctl spawn "$udid" log stream --level debug --style compact \
     --predicate "process == \"App\" OR (eventMessage CONTAINS \"$bundle_id\")" > "$out/system-log.txt" 2>&1 &
 log_pid=$!
 
+# simctl passes variables with the SIMCTL_CHILD_ prefix on to the app. MoltenVK's Metal argument buffers do not work
+# reliably on the simulator: https://github.com/KhronosGroup/MoltenVK/issues/2285
+export SIMCTL_CHILD_MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=0
+
 # The app's stdout and stderr go to files of the output folder
 if ! xcrun simctl launch --terminate-running-process --stdout="$out/stdout.txt" --stderr="$out/stderr.txt" \
     "$udid" "$bundle_id" | tee "$out/launch.txt"; then
@@ -86,8 +90,10 @@ pid=$(app_pid)
 kill "$log_pid" 2>/dev/null || true
 wait "$log_pid" 2>/dev/null || true
 log_pid=""
-# Crash reports of the simulator's processes end up in the Mac's own folder
-find ~/Library/Logs/DiagnosticReports -name 'App*' -newer "$out/simulator.txt" -exec cp {} "$out/" \; 2>/dev/null
+# Crash reports of the simulator's processes end up in the Mac's own folder, also those of SimMetalHost, which runs
+# the app's Metal calls
+find ~/Library/Logs/DiagnosticReports \( -name 'App*' -o -name '*Metal*' -o -name 'MTLSim*' \) \
+    -newer "$out/simulator.txt" -exec cp {} "$out/" \; 2>/dev/null
 
 echo "----- The app's output"
 cat "$out/stdout.txt" "$out/stderr.txt" 2>/dev/null | tail -n 100
